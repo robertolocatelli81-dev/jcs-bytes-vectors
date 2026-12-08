@@ -1,6 +1,7 @@
 """verify.py: the published file passes, and every kind of damage to it fails (positive controls of the checker)."""
 import base64
 import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -35,6 +36,13 @@ class File(unittest.TestCase):
         self.assertEqual(count("capsule"), {"True": 12, "False": 9, "None": 10})
         self.assertEqual(count("rfc8785"), {"True": 14, "False": 11, "None": 6})
 
+    def test_the_two_profiles_agree_where_both_give_a_digest(self):
+        both = [c for c in DOC["cases"] if c["rfc8785"]["digest"] and c["capsule"]["digest"]]
+        self.assertEqual(len(both), 21)
+        self.assertEqual([c["id"] for c in both if c["rfc8785"]["digest"] != c["capsule"]["digest"]], [])
+        # the Capsule profile only narrows RFC 8785: it never gives a digest where the RFC 8785 column has none
+        self.assertEqual([c["id"] for c in DOC["cases"] if c["capsule"]["digest"] and not c["rfc8785"]["digest"]], [])
+
     def test_damage_fails(self):
         def broken(change):
             d = copy.deepcopy(DOC)
@@ -54,10 +62,111 @@ class File(unittest.TestCase):
             "repeated id": lambda d: first(d, "C02").update(id="C01"),
             "base64 not canonical": lambda d: first(d, "T02").update(stored_b64="===="),
             "format": lambda d: d.update(format="jcs-bytes-vectors/2"),
+            "about not a text": lambda d: d.update(about=5),
+            "about empty": lambda d: d.update(about=""),
+            "generated_with unknown member": lambda d: d["generated_with"].update(extra="x"),
+            "generated_with member missing": lambda d: d["generated_with"].pop("agreement"),
+            "generated_with member not a text": lambda d: d["generated_with"].update(capsule=7),
+            "generated_with not an object": lambda d: d.update(generated_with=["x"]),
+            "cases not a list": lambda d: d.update(cases={"C01": 1}),
+            "cases empty": lambda d: d.update(cases=[]),
+            "case not an object": lambda d: d["cases"].__setitem__(0, ["C01"]),
+            "id not a text": lambda d: first(d, "C01").update(id=7),
+            "id empty": lambda d: first(d, "C01").update(id=""),
+            "id a list": lambda d: first(d, "C01").update(id=["C01"]),
+            "title not a text": lambda d: first(d, "C01").update(title=None),
+            "stored_b64 not a text": lambda d: first(d, "C01").update(stored_b64=5),
+            "stored_b64 with a newline": lambda d: first(d, "C01").update(stored_b64=first(d, "C01")["stored_b64"] + "\n"),
+            "column not an object": lambda d: first(d, "C01").update(capsule=None),
+            "digest not a text": lambda d: first(d, "C01")["capsule"].update(digest=5),
+            "digest with a trailing newline": lambda d: first(d, "C01")["capsule"].update(
+                digest=first(d, "C01")["capsule"]["digest"] + "\n"),
+            # C02 differs from output_hash, so only the shape of the digest is wrong in these four
+            "digest upper-case, flag right": lambda d: first(d, "C02")["capsule"].update(
+                digest=first(d, "C02")["capsule"]["digest"].upper()),
+            "digest and a newline, flag right": lambda d: first(d, "C02")["capsule"].update(
+                digest=first(d, "C02")["capsule"]["digest"] + "\n"),
+            "digest of 65 digits, flag right": lambda d: first(d, "C02")["capsule"].update(
+                digest=first(d, "C02")["capsule"]["digest"] + "0"),
+            "digest of 63 digits, flag right": lambda d: first(d, "C02")["capsule"].update(
+                digest=first(d, "C02")["capsule"]["digest"][:63]),
+            "case member missing": lambda d: first(d, "C01").pop("title"),
+            "equals missing with a digest": lambda d: first(d, "C01")["capsule"].pop("equals_output_hash"),
+            "equals 1 for true": lambda d: first(d, "C01")["capsule"].update(equals_output_hash=1),
+            "equals 0 for false": lambda d: first(d, "C02")["capsule"].update(equals_output_hash=0),
+            "refused with a digest": lambda d: first(d, "C01")["capsule"].update(refused="x"),
+            "refused empty": lambda d: first(d, "N02")["capsule"].update(refused=""),
+            "refused not a text": lambda d: first(d, "N02")["capsule"].update(refused=5),
+            "equals false without a digest": lambda d: first(d, "N02")["capsule"].update(equals_output_hash=False),
+            "unknown member without a digest": lambda d: first(d, "N02")["capsule"].update(why="x"),
         }
         for name, change in changes.items():
             with self.subTest(name):
                 self.assertNotEqual(broken(change), [], name)
+        self.assertEqual(len(changes), 44)
+
+    def restored(self, raw, label, digest):
+        """The file with C01 holding other bytes; label and digest as a correct file would state them."""
+        d = copy.deepcopy(DOC)
+        col = {"digest": None, "refused": "x", "equals_output_hash": None}
+        if digest:
+            col = {"digest": hashlib.sha256(raw).hexdigest(), "equals_output_hash": True}
+        first(d, "C01").update(stored_b64=base64.b64encode(raw).decode(), output_hash=hashlib.sha256(raw).hexdigest(),
+                               json=label, rfc8785=dict(col), capsule=dict(col))
+        return d
+
+    def test_each_failure_names_its_cause(self):
+        # one failure, with the expected words: a check that fails for another reason does not pass here
+        def only(d, words):
+            bad = verify.check_file(d)
+            self.assertEqual(len(bad), 1, bad)
+            self.assertIn(words, bad[0])
+        d = self.restored(b'"ab"', "one JSON value", True)
+        self.assertEqual(verify.check_file(d), [])                        # the helper builds a file that passes
+        self.assertEqual(first(d, "C01")["stored_b64"], "ImFiIg==")
+        first(d, "C01")["stored_b64"] = "ImFiIh=="                        # the same four bytes, unused bits not zero
+        self.assertEqual(base64.b64decode("ImFiIh==", validate=True), b'"ab"')
+        only(d, "not in canonical form")
+        d = copy.deepcopy(DOC)
+        first(d, "C01")["stored_b64"] = "===="
+        only(d, "is not base64")
+        d = copy.deepcopy(DOC)
+        first(d, "C02")["id"] = "C01"
+        only(d, "repeated")
+        d = copy.deepcopy(DOC)
+        first(d, "C01")["id"] = ["C01"]
+        only(d, "id is not a text")
+        d = copy.deepcopy(DOC)
+        first(d, "T01")["rfc8785"] = {"digest": "0" * 64, "equals_output_hash": False}
+        only(d, "a digest for bytes that are not one JSON value")
+        d = copy.deepcopy(DOC)
+        d["format"] = "jcs-bytes-vectors/2"
+        only(d, "format")
+        d = copy.deepcopy(DOC)
+        first(d, "T03")["json"] = "not one JSON value: ValueError"
+        only(d, "json says 'not one JSON value: ValueError', the bytes give 'one JSON value'")
+        d = copy.deepcopy(DOC)
+        first(d, "T01")["json"] = "one JSON value"
+        only(d, "json says 'one JSON value', the bytes give 'not one JSON value: JSONDecodeError'")
+        self.assertEqual(len(verify.check_file(dict(DOC, cases=[]))), 1)
+        d = copy.deepcopy(DOC)
+        d["format"] = 1
+        d["cases"] = []
+        self.assertEqual(len(verify.check_file(d)), 2)                    # the format failure is kept
+        for top in (None, 5, "x", [DOC], dict(DOC, extra=1), {k: v for k, v in DOC.items() if k != "about"}):
+            self.assertEqual(len(verify.check_file(top)), 1, top)
+
+    def test_what_python_json_accepts_and_json_does_not(self):
+        for raw in (b"NaN", b"[Infinity]", b'{"n":-Infinity}', b"[" * 100000 + b"]" * 100000, b"\xef\xbb\xbf{}", b"\xff"):
+            with self.subTest(raw[:12]):
+                self.assertNotEqual(verify.check_file(self.restored(raw, "one JSON value", True)), [])
+                self.assertEqual(verify.check_file(self.restored(raw, verify.parse_value(raw)[1], False)), [])
+        self.assertEqual(verify.parse_value(b"NaN"), (None, "not one JSON value: ValueError"))
+        self.assertEqual(verify.parse_value(b"[" * 100000 + b"]" * 100000), (None, "not one JSON value: ValueError"))
+        self.assertEqual(verify.parse_value(b"\xff"), (None, "not one JSON value: UnicodeDecodeError"))
+        self.assertEqual(verify.parse_value(b'{"a":1,"a":2}'), (None, "not one JSON value: ValueError"))
+        self.assertEqual(verify.parse_value(b""), (None, "not one JSON value: JSONDecodeError"))
+        self.assertEqual(verify.parse_value(b'{"n":1e400}')[1], None)     # read as a float, refused by both profiles
 
 
 class Implementations(unittest.TestCase):
@@ -71,12 +180,60 @@ class Implementations(unittest.TestCase):
         def never(_v):
             raise ValueError("no")
         self.assertEqual(len(verify.check_impl(DOC, never, "capsule")), 21)
+        self.assertEqual(len(verify.check_impl(DOC, never, "rfc8785")), 25)
+
+        def never_another_way(_v):                    # any subclass of Exception is a refusal
+            raise KeyError("no")
+        self.assertEqual(len(verify.check_impl(DOC, never_another_way, "capsule")), 21)
+        accepts = [b for b in verify.check_impl(DOC, lambda v: b"x", "capsule") if b.startswith("N02")]
+        self.assertEqual(accepts, ["N02: gave %s, expected a refusal (FloatInDigestError)" % hashlib.sha256(b"x").hexdigest()])
+
+    def test_a_result_that_is_not_bytes_is_not_a_refusal(self):
+        # 28 cases hold one JSON value: each must fail, also those where a refusal is expected
+        for result in ("text", None, 5):
+            bad = verify.check_impl(DOC, lambda v: result, "capsule")
+            self.assertEqual(len(bad), 28, bad)
+            self.assertTrue(all("returned %s, not bytes" % type(result).__name__ in b for b in bad), bad)
+
+    def test_an_exit_is_not_a_refusal(self):
+        for exc in (SystemExit(0), GeneratorExit()):
+            def leave(_v, exc=exc):
+                raise exc
+            bad = verify.check_impl(DOC, leave, "rfc8785")
+            self.assertEqual(len(bad), 28, bad)
+            self.assertTrue(all("left with %s, which is not a refusal" % type(exc).__name__ in b for b in bad), bad)
+
+        def interrupt(_v):
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            verify.check_impl(DOC, interrupt, "rfc8785")
+
+    def test_the_messages_of_a_wrong_implementation(self):
+        def wrong(v):
+            if v == {"n": 100}:
+                return bytearray(b'{"n":100}')                # N01: right, and a bytearray is accepted
+            if v == {"n": 9007199254740993}:
+                return b"x"                                   # N07: a digest where a refusal is expected
+            if v == {"value": "4250.00"}:
+                raise ValueError("no")                        # N09: a refusal where a digest is expected
+            return b"y"
+        bad = verify.check_impl(DOC, wrong, "rfc8785")
+        by_id = {b.split(":")[0]: b for b in bad}
+        self.assertNotIn("N01", by_id)
+        self.assertEqual(by_id["N07"], "N07: gave %s, expected a refusal (ValueError)" % hashlib.sha256(b"x").hexdigest())
+        self.assertEqual(by_id["N09"], "N09: refused (ValueError), expected digest %s" % first(DOC, "N09")["output_hash"])
+        self.assertEqual(by_id["N04"], "N04: gave %s, expected %s" % (hashlib.sha256(b"y").hexdigest(),
+                                                                    first(DOC, "N04")["rfc8785"]["digest"]))
+        # 28 cases hold one JSON value; right on N01, N02 and N03 (100, 100.0 and 1e2 are equal values in Python)
+        self.assertEqual(len(bad), 25)
 
 
 class Cli(unittest.TestCase):
-    def run_cli(self, *args):
-        return subprocess.run([sys.executable, os.path.join(ROOT, "verify.py"), *args],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    def run_cli(self, *args, **env):
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "verify.py"), *args], env=dict(os.environ, **env),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        self.assertNotIn(b"Traceback", p.stderr)
+        return p
 
     def test_exit_codes(self):
         self.assertEqual(self.run_cli().returncode, 0)
@@ -86,12 +243,102 @@ class Cli(unittest.TestCase):
             first(doc, "C01")["output_hash"] = "0" * 64
             with open(p, "w", encoding="utf-8") as fh:
                 json.dump(doc, fh)
-            self.assertEqual(self.run_cli("--file", p).returncode, 1)
+            r = self.run_cli("--file", p)
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual(r.stdout.splitlines()[-1], b"v.json: 31 cases, 3 failures")   # the hash and the two flags that compare with it
+            for raw, last in ((b"[]", b"v.json: 0 cases, 1 failures"), (b'{"cases":[1,2]}', b"v.json: 2 cases, 1 failures"),
+                              (b'{"cases":{"a":1}}', b"v.json: 0 cases, 1 failures")):
+                with open(p, "wb") as fh:
+                    fh.write(raw)
+                r = self.run_cli("--file", p)
+                self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (1, last))
             with open(p, "wb") as fh:
                 fh.write(b'{"format":1,"format":2}')
             self.assertEqual(self.run_cli("--file", p).returncode, 2)
         self.assertEqual(self.run_cli("--file", os.path.join(ROOT, "absent.json")).returncode, 2)
         self.assertEqual(self.run_cli("--jcs", "json:dumps").returncode, 2)
+
+    def test_files_that_cannot_be_read(self):
+        text = json.dumps(DOC)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "v.json")
+            self.assertEqual(self.run_cli("--file", d).returncode, 2)             # a directory
+            self.assertEqual(self.run_cli("--file", "").returncode, 2)            # not the default file
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(os.path.join(d, "fifo"))
+                self.assertEqual(self.run_cli("--file", os.path.join(d, "fifo")).returncode, 2)   # and no wait
+            for raw in (b"\xff" + text.encode(), b"\xef\xbb\xbf" + text.encode(), b"", text.encode() + b"x",
+                        b"[" * 100000 + b"]" * 100000, text.replace('"cases"', '"zz": NaN, "cases"').encode(),
+                        text.encode() + b" " * (verify.MAX_BYTES + 1 - len(text))):
+                with open(p, "wb") as fh:
+                    fh.write(raw)
+                r = self.run_cli("--file", p)
+                self.assertEqual(r.returncode, 2, raw[:20])
+                self.assertTrue(r.stdout.startswith(b"cannot read "), r.stdout)
+            if os.name != "nt" and os.geteuid() != 0:     # a file that is there and cannot be opened (POSIX permissions)
+                os.chmod(p, 0)
+                r = self.run_cli("--file", p)
+                self.assertEqual(r.returncode, 2)
+                self.assertTrue(r.stdout.startswith(b"cannot read "), r.stdout)
+                os.chmod(p, 0o600)
+            with open(p, "wb") as fh:
+                fh.write(text.encode() + b" " * (verify.MAX_BYTES - len(text)))   # exactly the limit: read
+            self.assertEqual(self.run_cli("--file", p).returncode, 0)
+            with open(p, "wb") as fh:
+                fh.write(json.dumps(DOC, indent=1).replace("\n", "\r\n").encode())
+            self.assertEqual(self.run_cli("--file", p).returncode, 0)             # CRLF between tokens is JSON
+        self.assertEqual(verify.MAX_BYTES, 16 * 1024 * 1024)
+
+    def test_usage(self):
+        for args in (["--profile", "capsule"], ["--jcs", "json:dumps", "--profile", "other"], ["--zz"], ["x"],
+                     ["--file"], ["--file", "a", "--file", "b"], ["--fil", verify.DEFAULT],
+                     ["--jcs", "a:b", "--jcs", "c:d", "--profile", "capsule"],
+                     ["--jcs", "a:b", "--profile", "capsule", "--profile", "capsule"]):
+            r = self.run_cli(*args)
+            self.assertEqual((r.returncode, r.stdout), (2, b""), args)
+
+    def test_functions_that_cannot_be_loaded_and_functions_that_leave(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in (("jbv_impls", "import sys\nfive = 5\n"
+                                             "def never(v):\n    raise ValueError\n"
+                                             "def leave(v):\n    sys.exit(0)\n"
+                                             "def text(v):\n    return 'x'\n"),
+                               ("jbv_exit", "import sys\nsys.exit(0)\n"), ("jbv_boom", "1 / 0\n"), ("jbv_syntax", "def (\n")):
+                with open(os.path.join(d, name + ".py"), "w", encoding="utf-8") as fh:
+                    fh.write(body)
+            for spec, why in (("jbv_absent:f", "ModuleNotFoundError"), ("jbv_impls:absent", "AttributeError"),
+                              ("jbv_impls:", "AttributeError"), ("jbv_impls", "AttributeError"), (":f", "ValueError"),
+                              (".jbv_impls:f", "TypeError"), ("a..b:f", "ModuleNotFoundError"),
+                              ("jbv_impls:five", "TypeError: not callable"), ("jbv_impls:never.__name__", "AttributeError"),
+                              ("jbv_exit:f", "SystemExit"), ("jbv_boom:f", "ZeroDivisionError"), ("jbv_syntax:f", "SyntaxError")):
+                r = self.run_cli("--jcs", spec, "--profile", "rfc8785", PYTHONPATH=d)
+                self.assertEqual(r.returncode, 2, spec)
+                self.assertTrue(r.stdout.startswith(("cannot load %s: %s" % (spec, why)).encode()), r.stdout)
+            for spec, failures in (("jbv_impls:leave", 28), ("jbv_impls:text", 28), ("jbv_impls:never", 25)):
+                r = self.run_cli("--jcs", spec, "--profile", "rfc8785", PYTHONPATH=d)
+                self.assertEqual(r.returncode, 1, spec)
+                self.assertTrue(r.stdout.endswith(("jcs-bytes-v1.json: 31 cases, %d failures (%s, profile rfc8785)\n"
+                                                   % (failures, spec)).encode().replace(b"\n", os.linesep.encode())), r.stdout)
+            # a file that fails its own checks: the function is not run, and the last line says so
+            p = os.path.join(d, "v.json")
+            doc = copy.deepcopy(DOC)
+            first(doc, "C01")["title"] = ""
+            with open(p, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            r = self.run_cli("--file", p, "--jcs", "jbv_exit:f", "--profile", "rfc8785", PYTHONPATH=d)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(b"1 failures (jbv_exit:f not run: the file fails its own checks)", r.stdout)
+
+    def test_output_in_a_code_page_without_the_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "v.json")
+            doc = copy.deepcopy(DOC)
+            first(doc, "C01")["\u4e2d\U0001f600"] = 1
+            with open(p, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            r = self.run_cli("--file", p, PYTHONIOENCODING="cp1252")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(b"\\u4e2d\\U0001f600", r.stdout)
 
 
 if __name__ == "__main__":

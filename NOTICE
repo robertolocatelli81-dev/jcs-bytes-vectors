@@ -3,7 +3,8 @@ Copyright 2026 Roberto Locatelli
 
 This product includes values taken from other works:
 
-- Cases C01-C06 use the payment result of examples/a2a-ap2/run_example.py of capsule-emit
+- Cases C01-C06 use the payment result (PaymentResult.as_dict() of a2a_sandbox.py) of a run of
+  examples/a2a-ap2/run_example.py of capsule-emit, commit 31614db5a1548abe90e062c81d6759b64e8d1e7c
   (https://github.com/action-state-group/capsule-emit, Apache License 2.0), whose NOTICE reads:
     capsule-emit
     Copyright 2024-2026 Action State Group, Inc.
@@ -11,4 +12,5 @@ This product includes values taken from other works:
   conformance kit 1.6.1 (https://zambo.dev/aer1/, MIT License, Copyright (c) 2026 Brennan Zambo).
 
 The expected digests were computed with cryptovalid-opencore 0.30.0 (cryptovalid_acta.jcs, AGPL-3.0) and
-agent-action-capsule 0.19.0 (agent_action_capsule.canonical.jcs). No code of either is included here.
+agent-action-capsule 0.19.0 (agent_action_capsule.canonical.jcs, BSD-3-Clause AND Apache-2.0). No code of either
+is included here.

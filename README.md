@@ -20,15 +20,18 @@ python3 verify.py --jcs your_module:your_jcs --profile capsule        # ... or a
 ```
 
 Python 3.9 or later, standard library only. Exit 0 = every check holds, 1 = a check failed (each failure is printed),
-2 = usage error or a file that cannot be read. `--jcs` takes a function from one JSON value to bytes; an exception
-counts as a refusal, and a refusal is expected exactly where the expected digest is null.
+2 = usage error, a file that cannot be read (absent, not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate
+member name) or a function that cannot be loaded. `--jcs` takes a function from one JSON value to bytes; an exception
+(a subclass of `Exception`) counts as a refusal, and a refusal is expected exactly where the expected digest is null.
+A result that is not bytes, or a function that exits (`sys.exit`), is a failure on every case.
 
 ## What is in `vectors/jcs-bytes-v1.json`
 
 Each case has the stored bytes (`stored_b64`), their SHA-256 (`output_hash`), whether they hold one JSON value
 (UTF-8, read by Python's `json` with duplicate member names refused), and two columns, `rfc8785` and `capsule`, each
-with the expected `digest` (or `null` and the error that the reference implementation raised) and
-`equals_output_hash`. The file is closed: `verify.py` fails on any member it does not know, at every level.
+with the expected `digest` (or `null` and, in `refused`, the error class that the reference implementation raised,
+or `not one JSON value` when the bytes hold none) and `equals_output_hash`. The file is closed: `verify.py` fails on
+any member it does not know or whose type is wrong, at every level.
 
 | Profile | equal to output_hash | different | no digest |
 |---|---|---|---|
@@ -50,10 +53,18 @@ is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuec
 
 ## Limits
 
-- "One JSON value" is decided by Python's `json` module with duplicate names refused; another parser may accept or
-  refuse the lone surrogate of U09 differently. Both reference implementations refuse U09.
-- The `refused` member names the error class of the reference implementation. It is informative: `verify.py`
-  checks only that a refusal occurs.
+- "One JSON value" is decided by Python's `json` module with duplicate names and the literals `NaN` and `Infinity`
+  refused; another parser may accept or refuse the lone surrogate of U09 differently. Both reference implementations
+  refuse U09. Limits of the parser count as "not one JSON value": nesting beyond the interpreter's recursion limit
+  and, where Python limits it, an integer of more than 4300 digits.
+- The `--jcs` function receives the value as Python reads it: `100.0` and `1e2` are floats, `-0` is the integer 0,
+  `1e400` is infinity. An implementation whose parser does not tell `100.0` from `100` cannot refuse N02 and N03 for
+  being floats; none was measured here.
+- RFC 8785 section 3.1 requires numbers that are expressible as IEEE 754 doubles. The reference implementation of the
+  RFC 8785 column refuses 2^53+1 (N07) and `1e400` (N08). An implementation that first reads numbers into doubles
+  rounds N07 to 9007199254740992 and gives a digest: against the RFC 8785 column that is reported as a failure.
+- The `refused` member is informative: `verify.py` checks only that a refusal occurs.
+- `verify.py` checks every case that is in the file; that the cases are these 31 is pinned by `tests/test_verify.py`.
 
 ## License
 

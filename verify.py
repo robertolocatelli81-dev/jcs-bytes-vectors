@@ -4,10 +4,13 @@
   python3 verify.py --jcs MODULE:FUNCTION --profile rfc8785|capsule
                                                       run FUNCTION(value) -> bytes on every case that holds one JSON
                                                       value; its SHA-256 must be the expected digest, and an
-                                                      exception must occur exactly where the expected digest is null
+                                                      exception (a subclass of Exception) must occur exactly where
+                                                      the expected digest is null. A result that is not bytes, or
+                                                      an exit (SystemExit and the like), is always a failure.
 
-Exit 0 = all checks hold, 1 = a check failed (each failure is printed), 2 = usage or a file that cannot be read.
-The file is closed: a member this script does not know is a failure, at every level."""
+Exit 0 = all checks hold, 1 = a check failed (each failure is printed), 2 = usage, a file that cannot be read (absent,
+not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate member name) or a function that cannot be loaded.
+The file is closed: a member this script does not know, or one of the wrong type, is a failure, at every level."""
 import argparse
 import base64
 import binascii
@@ -20,7 +23,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT = os.path.join(HERE, "vectors", "jcs-bytes-v1.json")
+MAX_BYTES = 16 * 1024 * 1024
 TOP = {"format", "about", "generated_with", "cases"}
+GENERATED = {"rfc8785", "capsule", "agreement"}
 CASE = {"id", "title", "stored_b64", "output_hash", "json", "rfc8785", "capsule"}
 COLUMN_DIGEST = {"digest", "equals_output_hash"}
 COLUMN_REFUSED = {"digest", "refused", "equals_output_hash"}
@@ -36,12 +41,28 @@ def no_duplicates(pairs):
     return out
 
 
-def parse_value(raw):
-    """One JSON value from bytes (UTF-8, no duplicate member names), else the reason it is not one."""
+def no_constant(name):
+    raise ValueError("%s is not JSON (RFC 8259)" % name)
+
+
+def loads(raw):
+    """The JSON value in bytes: UTF-8, no duplicate member names, no NaN or Infinity literal. ValueError otherwise."""
     try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=no_duplicates), None
-    except (UnicodeDecodeError, ValueError) as e:     # JSONDecodeError is a ValueError
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=no_duplicates, parse_constant=no_constant)
+    except RecursionError:
+        raise ValueError("nested too deeply for this parser") from None
+
+
+def parse_value(raw):
+    """One JSON value from bytes, else the reason it is not one."""
+    try:
+        return loads(raw), None
+    except ValueError as e:                           # UnicodeDecodeError and JSONDecodeError are ValueErrors
         return None, "not one JSON value: " + type(e).__name__
+
+
+def text(v):
+    return isinstance(v, str) and v != ""
 
 
 def check_file(doc):
@@ -51,6 +72,11 @@ def check_file(doc):
                                                          sorted(TOP))]
     if doc["format"] != "jcs-bytes-vectors/1":
         bad.append("format: %r" % (doc["format"],))
+    if not text(doc["about"]):
+        bad.append("about: not a text")
+    g = doc["generated_with"]
+    if not isinstance(g, dict) or set(g) != GENERATED or not all(text(v) for v in g.values()):
+        bad.append("generated_with: needs exactly %s, each a text" % sorted(GENERATED))
     if not isinstance(doc["cases"], list) or not doc["cases"]:
         return bad + ["cases: not a non-empty list"]
     seen = set()
@@ -61,9 +87,12 @@ def check_file(doc):
                                                         sorted(CASE)))
             continue
         where = "%s (%s)" % (where, c["id"])
-        if not isinstance(c["id"], str) or c["id"] in seen:
-            bad.append(where + ": id missing or repeated")
-        seen.add(c["id"])
+        if not text(c["id"]) or c["id"] in seen:
+            bad.append(where + ": id is not a text or is repeated")
+        else:
+            seen.add(c["id"])
+        if not text(c["title"]):
+            bad.append(where + ": title is not a text")
         try:
             raw = base64.b64decode(c["stored_b64"], validate=True)
         except (binascii.Error, TypeError, ValueError):
@@ -83,8 +112,7 @@ def check_file(doc):
                 continue
             d = col.get("digest")
             if d is None:
-                if set(col) != COLUMN_REFUSED or not isinstance(col["refused"], str) or not col["refused"] \
-                        or col["equals_output_hash"] is not None:
+                if set(col) != COLUMN_REFUSED or not text(col["refused"]) or col["equals_output_hash"] is not None:
                     bad.append("%s.%s: a null digest needs exactly refused (a text) and equals_output_hash null" % (where, k))
             elif set(col) != COLUMN_DIGEST or not isinstance(d, str) or not HEX64.fullmatch(d) \
                     or col["equals_output_hash"] is not (d == c["output_hash"]):
@@ -103,11 +131,20 @@ def check_impl(doc, fn, profile):
             continue
         want = c[profile]["digest"]
         try:
-            got = hashlib.sha256(fn(value)).hexdigest()
+            out = fn(value)
+        except KeyboardInterrupt:
+            raise
         except Exception as e:                        # noqa: BLE001 - any refusal of the implementation counts
             if want is not None:
                 bad.append("%s: refused (%s), expected digest %s" % (c["id"], type(e).__name__, want))
             continue
+        except BaseException as e:                    # noqa: BLE001 - sys.exit(0) in fn must not end this check green
+            bad.append("%s: left with %s, which is not a refusal" % (c["id"], type(e).__name__))
+            continue
+        if not isinstance(out, (bytes, bytearray)):
+            bad.append("%s: returned %s, not bytes" % (c["id"], type(out).__name__))
+            continue
+        got = hashlib.sha256(out).hexdigest()
         if want is None:
             bad.append("%s: gave %s, expected a refusal (%s)" % (c["id"], got, c[profile]["refused"]))
         elif got != want:
@@ -115,34 +152,54 @@ def check_impl(doc, fn, profile):
     return bad
 
 
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error("%s given more than once" % option_string)
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--file", default=DEFAULT)
-    ap.add_argument("--jcs", help="MODULE:FUNCTION taking a JSON value, returning bytes")
-    ap.add_argument("--profile", choices=("rfc8785", "capsule"))
+    if hasattr(sys.stdout, "reconfigure"):            # a name outside the code page must not end in a traceback
+        sys.stdout.reconfigure(errors="backslashreplace")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
+    ap.add_argument("--file", action=Once, help="default: vectors/jcs-bytes-v1.json next to this script")
+    ap.add_argument("--jcs", action=Once, help="MODULE:FUNCTION taking a JSON value, returning bytes")
+    ap.add_argument("--profile", action=Once, choices=("rfc8785", "capsule"))
     a = ap.parse_args(argv)
     if bool(a.jcs) != bool(a.profile):
         ap.error("--jcs and --profile go together")
+    path = DEFAULT if a.file is None else a.file
     try:
-        with open(a.file, "rb") as fh:
-            doc = json.loads(fh.read().decode("utf-8"), object_pairs_hook=no_duplicates)
-    except (OSError, UnicodeDecodeError, ValueError) as e:
-        print("cannot read %s: %s" % (a.file, e))
+        if not os.path.isfile(path):                  # also keeps a FIFO or a device from blocking the read
+            raise ValueError("not a regular file, or absent")
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("larger than %d bytes" % MAX_BYTES)
+        doc = loads(raw)
+    except (OSError, ValueError) as e:
+        print("cannot read %s: %s" % (path, e))
         return 2
     bad = check_file(doc)
-    if not bad and a.jcs:
+    ran = ""
+    if a.jcs and bad:
+        ran = " (%s not run: the file fails its own checks)" % a.jcs
+    elif a.jcs:
         mod, _, name = a.jcs.partition(":")
         try:
             fn = getattr(importlib.import_module(mod), name)
-        except (ImportError, AttributeError, ValueError) as e:
-            print("cannot load %s: %s" % (a.jcs, e))
+            if not callable(fn):
+                raise TypeError("not callable")
+        except (Exception, SystemExit) as e:          # noqa: BLE001 - whatever the import of a foreign module raises
+            print("cannot load %s: %s: %s" % (a.jcs, type(e).__name__, e))
             return 2
         bad = check_impl(doc, fn, a.profile)
+        ran = " (%s, profile %s)" % (a.jcs, a.profile)
     for b in bad:
         print("FAIL", b)
     n = len(doc["cases"]) if isinstance(doc, dict) and isinstance(doc.get("cases"), list) else 0
-    print("%s: %d cases, %d failures%s" % (os.path.basename(a.file), n, len(bad),
-                                          " (%s, profile %s)" % (a.jcs, a.profile) if a.jcs else ""))
+    print("%s: %d cases, %d failures%s" % (os.path.basename(path), n, len(bad), ran))
     return 1 if bad else 0
 
 
