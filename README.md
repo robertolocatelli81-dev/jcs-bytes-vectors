@@ -1,0 +1,60 @@
+# jcs-bytes-vectors
+
+Two records can commit to "the same output" with two different byte rules:
+
+- **exact bytes**: the SHA-256 of the bytes as they were stored or received (the AER-1 `output_hash` rule);
+- **JCS**: the SHA-256 of the RFC 8785 serialization of the JSON value those bytes hold (the Agent Action Capsule
+  `response_digest` rule, which also forbids floating-point values and integers outside the IEEE-754 safe range,
+  draft-mih-scitt-agent-action-capsule-06 section 2).
+
+Where a profile gives a digest, the two are equal only when the stored bytes are already that profile's JCS
+serialization. These 31 cases pin where they agree, where they differ, and where one of them does not exist, so a
+mapping between the two records, or a JCS implementation, can be checked against fixed answers.
+
+## Run
+
+```
+python3 verify.py                                                     # the file checks itself
+python3 verify.py --jcs your_module:your_jcs --profile rfc8785        # your JCS against the RFC 8785 column
+python3 verify.py --jcs your_module:your_jcs --profile capsule        # ... or against the Capsule column
+```
+
+Python 3.9 or later, standard library only. Exit 0 = every check holds, 1 = a check failed (each failure is printed),
+2 = usage error or a file that cannot be read. `--jcs` takes a function from one JSON value to bytes; an exception
+counts as a refusal, and a refusal is expected exactly where the expected digest is null.
+
+## What is in `vectors/jcs-bytes-v1.json`
+
+Each case has the stored bytes (`stored_b64`), their SHA-256 (`output_hash`), whether they hold one JSON value
+(UTF-8, read by Python's `json` with duplicate member names refused), and two columns, `rfc8785` and `capsule`, each
+with the expected `digest` (or `null` and the error that the reference implementation raised) and
+`equals_output_hash`. The file is closed: `verify.py` fails on any member it does not know, at every level.
+
+| Profile | equal to output_hash | different | no digest |
+|---|---|---|---|
+| capsule | 12 | 9 | 10 |
+| rfc8785 | 14 | 11 | 6 |
+
+The cases cover a payment result stored six ways (C01-C06), numbers (N01-N09, including `100`, `100.0`, `1e2`, `-0`, 2^53+1,
+`1e400`, a decimal string), strings (U01-U10: raw and escaped non-ASCII, NFD, U+2028, `\/`, control characters with
+upper- and lower-case hex, DEL, a lone surrogate, an astral character), key order by code point and by UTF-16 code
+units (K01, K02), a duplicate member name (D01) and outputs that are not one JSON value or are a bare string
+(T01-T03). `tests/test_verify.py` pins the counts above and checks that damage to the file is caught.
+
+## Where the expected values come from
+
+Two independent JCS implementations: cryptovalid-opencore 0.30.0 (`cryptovalid_acta.jcs`) for the RFC 8785
+column and agent-action-capsule 0.19.0 (`agent_action_capsule.canonical.jcs`) for the Capsule column. Both give the
+same digest on the 21 cases where both give one. No code of either is included. The measurement behind these cases
+is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuecomment-7533042856.
+
+## Limits
+
+- "One JSON value" is decided by Python's `json` module with duplicate names refused; another parser may accept or
+  refuse the lone surrogate of U09 differently. Both reference implementations refuse U09.
+- The `refused` member names the error class of the reference implementation. It is informative: `verify.py`
+  checks only that a refusal occurs.
+
+## License
+
+Apache License 2.0 (LICENSE). Values from other works are listed in NOTICE.
