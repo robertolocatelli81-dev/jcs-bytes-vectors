@@ -55,8 +55,10 @@ is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuec
 
 - "One JSON value" is decided by Python's `json` module with duplicate names and the literals `NaN` and `Infinity`
   refused; another parser may accept or refuse the lone surrogate of U09 differently. Both reference implementations
-  refuse U09. Limits of the parser count as "not one JSON value": nesting beyond the interpreter's recursion limit
-  and, where Python limits it, an integer of more than 4300 digits.
+  refuse U09. Two bounds of this format also count as "not one JSON value", with the same answer on CPython 3.9 to
+  3.14 at their default limits: nesting deeper than 128 levels (the bound of
+  draft-mih-scitt-agent-action-capsule-06 section 2) and an integer of more than 4300 digits. An interpreter whose
+  recursion or integer-digit limit is set below these bounds refuses earlier.
 - The `--jcs` function receives the value as Python reads it: `100.0` and `1e2` are floats, `-0` is the integer 0,
   `1e400` is infinity. An implementation whose parser does not tell `100.0` from `100` cannot refuse N02 and N03 for
   being floats; none was measured here.

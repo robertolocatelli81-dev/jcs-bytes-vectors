@@ -9,7 +9,8 @@
                                                       an exit (SystemExit and the like), is always a failure.
 
 Exit 0 = all checks hold, 1 = a check failed (each failure is printed), 2 = usage, a file that cannot be read (absent,
-not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate member name) or a function that cannot be loaded.
+not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate member name, nesting deeper than 128 levels, an
+integer of more than 4300 digits) or a function that cannot be loaded.
 The file is closed: a member this script does not know, or one of the wrong type, is a failure, at every level."""
 import argparse
 import base64
@@ -30,6 +31,9 @@ CASE = {"id", "title", "stored_b64", "output_hash", "json", "rfc8785", "capsule"
 COLUMN_DIGEST = {"digest", "equals_output_hash"}
 COLUMN_REFUSED = {"digest", "refused", "equals_output_hash"}
 HEX64 = re.compile(r"[0-9a-f]{64}")
+MAX_DEPTH = 128                                       # the bound of draft-mih-scitt-agent-action-capsule-06 section 2
+MAX_INT_DIGITS = 4300                                 # Python's default int_max_str_digits, fixed here for every version
+TOKEN = re.compile(r'\\.|["\[\]{}]')                # an escape pair, a quote or a bracket: one pass, no backtracking
 
 
 def no_duplicates(pairs):
@@ -45,12 +49,44 @@ def no_constant(name):
     raise ValueError("%s is not JSON (RFC 8259)" % name)
 
 
+def no_long_int(s):
+    if len(s.lstrip("-")) > MAX_INT_DIGITS:
+        raise ValueError("an integer of more than %d digits" % MAX_INT_DIGITS)
+    return int(s)
+
+
+def depth(t):
+    """Deepest nesting of arrays and objects in JSON text, strings left out ([] is 1, [[]] is 2). Linear in the text,
+    also when a string is not closed. Stops at the first level beyond MAX_DEPTH."""
+    deepest = level = 0
+    in_string = False
+    for m in TOKEN.finditer(t):
+        c = m.group()
+        if c == '"':
+            in_string = not in_string
+        elif not in_string and c in "[{":
+            level += 1
+            if level > deepest:
+                deepest = level
+                if deepest > MAX_DEPTH:
+                    break
+        elif not in_string and c in "]}":
+            level -= 1
+    return deepest
+
+
 def loads(raw):
-    """The JSON value in bytes: UTF-8, no duplicate member names, no NaN or Infinity literal. ValueError otherwise."""
+    """The JSON value in bytes: UTF-8, no duplicate member names, no NaN or Infinity literal, nesting at most
+    MAX_DEPTH, integers of at most MAX_INT_DIGITS digits. ValueError otherwise. The two bounds are this format's own,
+    so the answer does not depend on the interpreter's default recursion or digit limits (limits set lower than these
+    two bounds still refuse)."""
+    t = raw.decode("utf-8")
+    if depth(t) > MAX_DEPTH:
+        raise ValueError("nested deeper than %d levels" % MAX_DEPTH)
     try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=no_duplicates, parse_constant=no_constant)
-    except RecursionError:
-        raise ValueError("nested too deeply for this parser") from None
+        return json.loads(t, object_pairs_hook=no_duplicates, parse_constant=no_constant, parse_int=no_long_int)
+    except RecursionError:                            # only with a recursion limit set below what MAX_DEPTH needs
+        raise ValueError("nested too deeply for this interpreter's recursion limit") from None
 
 
 def parse_value(raw):

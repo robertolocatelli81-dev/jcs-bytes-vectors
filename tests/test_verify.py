@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -163,6 +164,58 @@ class File(unittest.TestCase):
                 self.assertEqual(verify.check_file(self.restored(raw, verify.parse_value(raw)[1], False)), [])
         self.assertEqual(verify.parse_value(b"NaN"), (None, "not one JSON value: ValueError"))
         self.assertEqual(verify.parse_value(b"[" * 100000 + b"]" * 100000), (None, "not one JSON value: ValueError"))
+
+    def test_the_two_bounds_are_the_formats_own(self):
+        # the same answer on every interpreter: CPython 3.14.10 on Linux and macOS reads 100000 levels, the 3.9-3.13 of
+        # the CI, 3.14.8 and 3.14.10 on Windows stop at a recursion limit
+        nest = lambda n: b"[" * n + b"]" * n                                                       # noqa: E731
+        self.assertIsNone(verify.parse_value(nest(verify.MAX_DEPTH))[1])
+        self.assertEqual(verify.parse_value(nest(verify.MAX_DEPTH + 1)), (None, "not one JSON value: ValueError"))
+        self.assertEqual(verify.parse_value(b'{"s":"' + b"[" * 1000 + b'"}')[1], None)          # brackets in a string
+        self.assertEqual(verify.parse_value(b'["\\"' + b"[" * 1000 + b'"]')[1], None)          # ... after an escaped quote
+        deep = lambda n: b'["\\\\"' + b",[0" * n + b"]" * n + b"]"                           # noqa: E731
+        self.assertEqual(verify.parse_value(deep(200))[1], "not one JSON value: ValueError")   # an escaped backslash
+        self.assertEqual(verify.parse_value(deep(verify.MAX_DEPTH))[1], "not one JSON value: ValueError")
+        self.assertEqual(verify.parse_value(deep(verify.MAX_DEPTH - 1))[1], None)
+        old = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(old, 20000))
+        try:
+            self.assertEqual(verify.parse_value(nest(5000))[1], "not one JSON value: ValueError")
+        finally:
+            sys.setrecursionlimit(old)
+        digits = b"9" * verify.MAX_INT_DIGITS
+        self.assertEqual(verify.parse_value(b"[" + digits + b"]")[0], [int(digits)])
+        self.assertEqual(verify.parse_value(b"[-" + digits + b"]")[0], [-int(digits)])
+        self.assertEqual(verify.parse_value(b"[" + digits + b"9]")[1], "not one JSON value: ValueError")
+        if hasattr(sys, "set_int_max_str_digits"):        # the interpreter's own limit off: the bound still holds
+            old = sys.get_int_max_str_digits()
+            sys.set_int_max_str_digits(0)
+            try:
+                self.assertEqual(verify.parse_value(b"[" + digits + b"9]")[1], "not one JSON value: ValueError")
+            finally:
+                sys.set_int_max_str_digits(old)
+    def test_depth_is_one_pass_also_on_text_that_is_not_json(self):
+        bs = b"\\"
+        for t, want in (("[]", 1), ("[[]]", 2), ('{"a":[{}]}', 3), ("7", 0), ('"[[["', 0), ("][[", 1), ("]]]", 0),
+                        ('["\\\\",[[]]]', 3), ('["\\"[["]', 1), ('["\\u0022[["]', 1), ('{"[[":[]}', 2),
+                        ('"[[', 0), ('["a"[["b"[[', 5), ("[" * 1000, verify.MAX_DEPTH + 1),
+                        ("[[],[],[{},{}]]", 3), ('[["]]",[[]]]', 4), ('["\\\\","[[[[["]', 1), ('["a\\n\\"[[",[]]', 2),
+                        ('{"a":' * 129 + "1" + "}" * 129, verify.MAX_DEPTH + 1)):
+            self.assertEqual(verify.depth(t), want, t[:20])
+        # a string never closed, made of escaped quotes: a regex retried from every quote takes hours on this
+        self.assertEqual(verify.parse_value(b'["' + (bs + b'"') * 200000)[1], "not one JSON value: JSONDecodeError")
+        self.assertEqual(verify.parse_value(b'["' + (bs + b'"') * 200000 + b'"]')[0], ['"' * 200000])
+        big = b'"' + b"a" * (verify.MAX_BYTES - 2) + b'"'       # one string of 16 MiB is one JSON value
+        self.assertEqual(verify.parse_value(big)[1], None)
+        obj = lambda n: b'{"a":' * n + b"1" + b"}" * n                                             # noqa: E731
+        self.assertEqual(verify.parse_value(obj(128))[1], None)
+        self.assertEqual(verify.parse_value(obj(129))[1], "not one JSON value: ValueError")
+        self.assertEqual(verify.parse_value(b"[" + b"[]," * 500 + b"[]]")[1], None)                 # side by side: 2 levels
+        self.assertEqual((verify.MAX_DEPTH, verify.MAX_INT_DIGITS), (128, 4300))
+        with unittest.mock.patch.object(verify.json, "loads", side_effect=RecursionError):
+            self.assertEqual(verify.parse_value(b"[]"), (None, "not one JSON value: ValueError"))
+
+    def test_other_ways_of_not_being_json(self):
         self.assertEqual(verify.parse_value(b"\xff"), (None, "not one JSON value: UnicodeDecodeError"))
         self.assertEqual(verify.parse_value(b'{"a":1,"a":2}'), (None, "not one JSON value: ValueError"))
         self.assertEqual(verify.parse_value(b""), (None, "not one JSON value: JSONDecodeError"))
@@ -281,6 +334,13 @@ class Cli(unittest.TestCase):
                 self.assertEqual(r.returncode, 2)
                 self.assertTrue(r.stdout.startswith(b"cannot read "), r.stdout)
                 os.chmod(p, 0o600)
+            for raw, rc in ((b"[" * 129 + b"]" * 129, 2), (b"[" * 128 + b"]" * 128, 1),      # the two bounds, from the file
+                            (b"[" + b"1" * 4301 + b"]", 2), (b"[" + b"1" * 4300 + b"]", 1)):
+                with open(p, "wb") as fh:
+                    fh.write(raw)
+                r = self.run_cli("--file", p)
+                self.assertEqual(r.returncode, rc, raw[:20])
+                self.assertEqual(r.stdout.startswith(b"cannot read "), rc == 2, r.stdout)
             with open(p, "wb") as fh:
                 fh.write(text.encode() + b" " * (verify.MAX_BYTES - len(text)))   # exactly the limit: read
             self.assertEqual(self.run_cli("--file", p).returncode, 0)
