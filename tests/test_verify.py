@@ -47,9 +47,11 @@ class File(unittest.TestCase):
         self.assertEqual(verify.check_file(old), [])
         self.assertEqual(DOC["cases"][:31], old["cases"])
         self.assertEqual([c["id"] for c in DOC["cases"][31:]], ["N10", "N11", "N12", "N13"])
+        with open(verify.DEFAULT, "rb") as fh:            # v2 is frozen the same way: titles and reasons included
+            self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), "8e3fb22db49a17325059eed06bb5306800b1a32e8966ed52ab9103d17106fee6")
 
     def test_the_bound_of_the_safe_range(self):
-        # 2^53 is exact as a double (RFC 8785 serializes it) but outside the Capsule profile's +/-(2^53-1)
+        # 2^53 is exact as a double (RFC 8785 serializes it); agent-action-capsule 0.19.0 refuses outside +/-(2^53-1)
         got = {c["id"]: (json.loads(base64.b64decode(c["stored_b64"]))["n"], c["rfc8785"]["digest"] is not None,
                          c["capsule"]["digest"] is not None) for c in DOC["cases"] if c["id"] in ("N10", "N11", "N12", "N13", "N07")}
         self.assertEqual(got, {"N10": (2**53 - 1, True, True), "N11": (2**53, True, False), "N12": (-(2**53 - 1), True, True),
@@ -305,6 +307,12 @@ class Cli(unittest.TestCase):
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         self.assertNotIn(b"Traceback", p.stderr)
         return p
+
+    def test_help_names_the_default_file(self):
+        name = ("vectors/" + os.path.basename(verify.DEFAULT)).encode()
+        out = b" ".join(self.run_cli("--help", COLUMNS="400").stdout.split())
+        self.assertEqual(out.count(name), 2, out)                         # the description and --file
+        self.assertEqual(name, b"vectors/jcs-bytes-v2.json")
 
     def test_exit_codes(self):
         self.assertEqual(self.run_cli().returncode, 0)

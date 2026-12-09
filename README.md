@@ -44,8 +44,10 @@ upper- and lower-case hex, DEL, a lone surrogate, an astral character), key orde
 units (K01, K02), a duplicate member name (D01) and outputs that are not one JSON value or are a bare string
 (T01-T03). `tests/test_verify.py` pins the counts above and checks that damage to the file is caught.
 
-2^53 and -2^53 are where the two columns part: both are exact as doubles, so RFC 8785 serializes them, and both are
-outside the Capsule profile's range of +/-(2^53-1), so the Capsule column has no digest. An RFC 8785 implementation
+Among integers, the two columns part from 2^53 and -2^53: both are exact as doubles, so RFC 8785 serializes them
+(its Appendix B lists them), and agent-action-capsule 0.19.0 refuses them, so the Capsule column has no digest. The
+-06 text says "outside the IEEE-754 safe range" and gives no bound; 0.19.0 applies +/-(2^53-1), the range of
+RFC 7493 section 2.2. An RFC 8785 implementation
 run against the Capsule column now fails on N11 and N13 too: on v1 the reference one fails on N02, N03, N04 and
 N06, on v2 on those and N11 and N13.
 
@@ -56,8 +58,8 @@ N06, on v2 on those and N11 and N13.
 
 Two independent JCS implementations: cryptovalid-opencore 0.30.0 (`cryptovalid_acta.jcs`) for the RFC 8785
 column and agent-action-capsule 0.19.0 (`agent_action_capsule.canonical.jcs`) for the Capsule column. Both give the
-same digest on the 23 cases where both give one. No code of either is included. The measurement behind these cases
-is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuecomment-7533042856.
+same digest on the 23 cases where both give one. No code of either is included. The measurement behind the 31 cases
+of v1 is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuecomment-7533042856.
 
 ## Limits
 
@@ -75,7 +77,7 @@ is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuec
   rounds N07 to 9007199254740992 and gives a digest: against the RFC 8785 column that is reported as a failure.
 - The `refused` member is informative: `verify.py` checks only that a refusal occurs.
 - `verify.py` checks every case that is in the file; that the cases are these 35 (and v1 the 31 of 0.1.0) is pinned by
-  `tests/test_verify.py`.
+  `tests/test_verify.py`, which holds the sha256 of both files.
 
 ## License
 
