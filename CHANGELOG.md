@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-09)
 
 vectors/jcs-bytes-v2.json: the 31 cases of v1 followed by four at the bound of the IEEE-754 safe range, N10 2^53-1,
 N11 2^53, N12 -(2^53-1), N13 -2^53 (no case sat on that bound; noted by zambodotdev in AP2#290). On N11 and N13
