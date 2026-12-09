@@ -1,0 +1,554 @@
+{
+ "format": "jcs-bytes-vectors/1",
+ "about": "For each case: bytes as a producer stored them, output_hash = SHA-256 of those exact bytes (the AER-1 output_hash rule), and the SHA-256 of the JCS serialization of the JSON value they hold, under plain RFC 8785 and under the Capsule profile (draft-mih-scitt-agent-action-capsule-06 section 2: no floating-point values, integers outside the IEEE-754 safe range refused). A null digest means the profile gives no digest; 'refused' names the error of the reference implementation.",
+ "generated_with": {
+  "rfc8785": "cryptovalid-opencore 0.30.0, cryptovalid_acta.jcs",
+  "capsule": "agent-action-capsule 0.19.0, agent_action_capsule.canonical.jcs",
+  "agreement": "both give the same digest on the 23 cases where both give one"
+ },
+ "cases": [
+  {
+   "id": "C01",
+   "title": "capsule payment result, saved = JCS bytes",
+   "stored_b64": "eyJhbW91bnQiOnsiY3VycmVuY3kiOiJVU0QiLCJ2YWx1ZSI6IjQyNTAuMDAifSwiY2FydF9yZWYiOiJJTlYtMjAyNi0wNDE4IiwicGF5ZWUiOnsiaWQiOiJ2ZW5kb3ItNDIiLCJuYW1lIjoiQWNtZSBPZmZpY2UgU3VwcGxpZXMifSwicGF5bWVudF9pZCI6InBpX3NhbmRib3hfNmIxNWI5OWQiLCJzdGF0dXMiOiJjb21wbGV0ZWQifQ==",
+   "output_hash": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "C02",
+   "title": "same result, saved = json.dumps default (', ' ': ')",
+   "stored_b64": "eyJwYXltZW50X2lkIjogInBpX3NhbmRib3hfNmIxNWI5OWQiLCAiYW1vdW50IjogeyJ2YWx1ZSI6ICI0MjUwLjAwIiwgImN1cnJlbmN5IjogIlVTRCJ9LCAicGF5ZWUiOiB7Im5hbWUiOiAiQWNtZSBPZmZpY2UgU3VwcGxpZXMiLCAiaWQiOiAidmVuZG9yLTQyIn0sICJjYXJ0X3JlZiI6ICJJTlYtMjAyNi0wNDE4IiwgInN0YXR1cyI6ICJjb21wbGV0ZWQifQ==",
+   "output_hash": "f9ae5bb66fc2a62be790e2b308c0982cdc8c1c1bdc55aa610388d89934e275d5",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "C03",
+   "title": "same result, saved compact but insertion order",
+   "stored_b64": "eyJwYXltZW50X2lkIjoicGlfc2FuZGJveF82YjE1Yjk5ZCIsImFtb3VudCI6eyJ2YWx1ZSI6IjQyNTAuMDAiLCJjdXJyZW5jeSI6IlVTRCJ9LCJwYXllZSI6eyJuYW1lIjoiQWNtZSBPZmZpY2UgU3VwcGxpZXMiLCJpZCI6InZlbmRvci00MiJ9LCJjYXJ0X3JlZiI6IklOVi0yMDI2LTA0MTgiLCJzdGF0dXMiOiJjb21wbGV0ZWQifQ==",
+   "output_hash": "4216913db48621d8b15dae289aeda71cf972e3568552e8fd8eea9ecb7b92ec1a",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "C04",
+   "title": "same result, sorted+compact (Python json)",
+   "stored_b64": "eyJhbW91bnQiOnsiY3VycmVuY3kiOiJVU0QiLCJ2YWx1ZSI6IjQyNTAuMDAifSwiY2FydF9yZWYiOiJJTlYtMjAyNi0wNDE4IiwicGF5ZWUiOnsiaWQiOiJ2ZW5kb3ItNDIiLCJuYW1lIjoiQWNtZSBPZmZpY2UgU3VwcGxpZXMifSwicGF5bWVudF9pZCI6InBpX3NhbmRib3hfNmIxNWI5OWQiLCJzdGF0dXMiOiJjb21wbGV0ZWQifQ==",
+   "output_hash": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "C05",
+   "title": "same result, pretty-printed indent=2",
+   "stored_b64": "ewogICJhbW91bnQiOiB7CiAgICAiY3VycmVuY3kiOiAiVVNEIiwKICAgICJ2YWx1ZSI6ICI0MjUwLjAwIgogIH0sCiAgImNhcnRfcmVmIjogIklOVi0yMDI2LTA0MTgiLAogICJwYXllZSI6IHsKICAgICJpZCI6ICJ2ZW5kb3ItNDIiLAogICAgIm5hbWUiOiAiQWNtZSBPZmZpY2UgU3VwcGxpZXMiCiAgfSwKICAicGF5bWVudF9pZCI6ICJwaV9zYW5kYm94XzZiMTViOTlkIiwKICAic3RhdHVzIjogImNvbXBsZXRlZCIKfQ==",
+   "output_hash": "a7ab9256670200503e04074ea9c271a786f67bf906eb7258df51289d4c6ca77d",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "C06",
+   "title": "same result + trailing LF",
+   "stored_b64": "eyJhbW91bnQiOnsiY3VycmVuY3kiOiJVU0QiLCJ2YWx1ZSI6IjQyNTAuMDAifSwiY2FydF9yZWYiOiJJTlYtMjAyNi0wNDE4IiwicGF5ZWUiOnsiaWQiOiJ2ZW5kb3ItNDIiLCJuYW1lIjoiQWNtZSBPZmZpY2UgU3VwcGxpZXMifSwicGF5bWVudF9pZCI6InBpX3NhbmRib3hfNmIxNWI5OWQiLCJzdGF0dXMiOiJjb21wbGV0ZWQifQo=",
+   "output_hash": "d7ffede82d7b7e2faf97184f6051c2cf18d99ed3f7a497a8ccd24624c5cc7f77",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "f555c032bc14d39b62d7d69985bf417c17ce979d4ed6d83bddc703222f6e7ded",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "N01",
+   "title": "integer 100",
+   "stored_b64": "eyJuIjoxMDB9",
+   "output_hash": "b39022c4ed96525c42cd0e7ce55308533962a655f1c19d5dac2f03e9dd995b2c",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "b39022c4ed96525c42cd0e7ce55308533962a655f1c19d5dac2f03e9dd995b2c",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "b39022c4ed96525c42cd0e7ce55308533962a655f1c19d5dac2f03e9dd995b2c",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "N02",
+   "title": "100.0",
+   "stored_b64": "eyJuIjoxMDAuMH0=",
+   "output_hash": "cd335adeab0fa9937c3b48f5cc77a73277f079068caedb1c43a8bbfcc1de6915",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "b39022c4ed96525c42cd0e7ce55308533962a655f1c19d5dac2f03e9dd995b2c",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "FloatInDigestError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N03",
+   "title": "1e2",
+   "stored_b64": "eyJuIjoxZTJ9",
+   "output_hash": "477bbdd93b24d7ebe5b110b7bd76f53e82c2831cd361d557779cbf3f1da9c522",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "b39022c4ed96525c42cd0e7ce55308533962a655f1c19d5dac2f03e9dd995b2c",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "FloatInDigestError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N04",
+   "title": "97412.55 (AER-1 corpus value)",
+   "stored_b64": "eyJwcmljZV91c2QiOjk3NDEyLjU1fQ==",
+   "output_hash": "90452ef084f1cf1b431093de623ace3dc59fabd70e9bd1956cbde89a4eec4520",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "90452ef084f1cf1b431093de623ace3dc59fabd70e9bd1956cbde89a4eec4520",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "FloatInDigestError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N05",
+   "title": "-0",
+   "stored_b64": "eyJuIjotMH0=",
+   "output_hash": "d54829e5b2d6e184fe2005d0b3ee73c1931163e1c1fd461a7449c9f7255ea2d2",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f3013f933b9fb80ab6d995e7ad9da36f683837ba1d81e950c943d40111eac2f0",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "f3013f933b9fb80ab6d995e7ad9da36f683837ba1d81e950c943d40111eac2f0",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "N06",
+   "title": "0.1+0.2 printed 0.30000000000000004",
+   "stored_b64": "eyJuIjowLjMwMDAwMDAwMDAwMDAwMDA0fQ==",
+   "output_hash": "1d8a8e16d9ee625f1fb5ef505413efa212cc020b272ed0f9b3d3d81acf593fde",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "1d8a8e16d9ee625f1fb5ef505413efa212cc020b272ed0f9b3d3d81acf593fde",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "FloatInDigestError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N07",
+   "title": "2^53+1 integer",
+   "stored_b64": "eyJuIjo5MDA3MTk5MjU0NzQwOTkzfQ==",
+   "output_hash": "4ac8309cc76123ef6c5325ef925fc873e9b5856ec4f844ef1462f9303960378a",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": null,
+    "refused": "ValueError",
+    "equals_output_hash": null
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "UnsafeIntegerError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N08",
+   "title": "1e400",
+   "stored_b64": "eyJuIjoxZTQwMH0=",
+   "output_hash": "99450423054b8646b3dc4c0bc12384edb68977ec153e96189686618fafdc584c",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": null,
+    "refused": "ValueError",
+    "equals_output_hash": null
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "FloatInDigestError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N09",
+   "title": "decimal string \"4250.00\"",
+   "stored_b64": "eyJ2YWx1ZSI6IjQyNTAuMDAifQ==",
+   "output_hash": "8cee61de6cbaad64e8997461510f98e53635c0798ca8348bbe1e2f1cf89123a0",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "8cee61de6cbaad64e8997461510f98e53635c0798ca8348bbe1e2f1cf89123a0",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "8cee61de6cbaad64e8997461510f98e53635c0798ca8348bbe1e2f1cf89123a0",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "U01",
+   "title": "e-acute raw UTF-8, sorted compact",
+   "stored_b64": "eyJzIjoiY2Fmw6kifQ==",
+   "output_hash": "298ebe9dfd0022919780451da01d6ff22cd701ae9f614b77522b751906ac2784",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "298ebe9dfd0022919780451da01d6ff22cd701ae9f614b77522b751906ac2784",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "298ebe9dfd0022919780451da01d6ff22cd701ae9f614b77522b751906ac2784",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "U02",
+   "title": "e-acute as \\u00e9 escape (ensure_ascii)",
+   "stored_b64": "eyJzIjoiY2FmXHUwMGU5In0=",
+   "output_hash": "339df16d5c73b968aaca8134185e0ae503d071e5b2aac45b1bc567b8f8a89053",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "298ebe9dfd0022919780451da01d6ff22cd701ae9f614b77522b751906ac2784",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "298ebe9dfd0022919780451da01d6ff22cd701ae9f614b77522b751906ac2784",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "U03",
+   "title": "NFD e + U+0301 raw",
+   "stored_b64": "eyJzIjoiY2FmZcyBIn0=",
+   "output_hash": "01e83133e8239890d58d0e1ec43f3c9312ea253fde7e8affb937003cdd450943",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "01e83133e8239890d58d0e1ec43f3c9312ea253fde7e8affb937003cdd450943",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "01e83133e8239890d58d0e1ec43f3c9312ea253fde7e8affb937003cdd450943",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "U04",
+   "title": "U+2028 raw",
+   "stored_b64": "eyJzIjoiYeKAqGIifQ==",
+   "output_hash": "0a4ca54e90421bef2c23dfa1cebd920b6e5f2ea54c97e41902076453dadedebb",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "0a4ca54e90421bef2c23dfa1cebd920b6e5f2ea54c97e41902076453dadedebb",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "0a4ca54e90421bef2c23dfa1cebd920b6e5f2ea54c97e41902076453dadedebb",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "U05",
+   "title": "solidus escaped \\/",
+   "stored_b64": "eyJzIjoiYVwvYiJ9",
+   "output_hash": "d7d6642e501cbe48194c93cad6d9be049d948f2ee637ce989314fd0bb6d56d57",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "9c264114e98db725a30993f561fc16c317f85758d9919128ca9102281570bd83",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "9c264114e98db725a30993f561fc16c317f85758d9919128ca9102281570bd83",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "U06",
+   "title": "control U+001F as \\u001F (upper hex)",
+   "stored_b64": "eyJzIjoiXHUwMDFGIn0=",
+   "output_hash": "354c2d23b287d845186c3161d07db6a724c849c606d96f1c77b587b9f96b5a2f",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "385598e12456e8ad3281ab1a11d7bec68794da8b2e3637c5d705741948a0dfdd",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "385598e12456e8ad3281ab1a11d7bec68794da8b2e3637c5d705741948a0dfdd",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "U07",
+   "title": "control U+001F as \\u001f",
+   "stored_b64": "eyJzIjoiXHUwMDFmIn0=",
+   "output_hash": "385598e12456e8ad3281ab1a11d7bec68794da8b2e3637c5d705741948a0dfdd",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "385598e12456e8ad3281ab1a11d7bec68794da8b2e3637c5d705741948a0dfdd",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "385598e12456e8ad3281ab1a11d7bec68794da8b2e3637c5d705741948a0dfdd",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "U08",
+   "title": "DEL U+007F raw",
+   "stored_b64": "eyJzIjoifyJ9",
+   "output_hash": "487ec760fe5ebe05d21893f0f63b6271963dc1ba0a133585a0fb03b663f7cfe1",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "487ec760fe5ebe05d21893f0f63b6271963dc1ba0a133585a0fb03b663f7cfe1",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "487ec760fe5ebe05d21893f0f63b6271963dc1ba0a133585a0fb03b663f7cfe1",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "U09",
+   "title": "lone surrogate \\ud800",
+   "stored_b64": "eyJzIjoiXHVkODAwIn0=",
+   "output_hash": "d06a70a1ca4d3ac4099cd5f35ecbb551be652247e0950c05790e8f0c58010851",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": null,
+    "refused": "ValueError",
+    "equals_output_hash": null
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "UnicodeEncodeError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "U10",
+   "title": "emoji raw (astral)",
+   "stored_b64": "eyJzIjoi8J+YgCJ9",
+   "output_hash": "f9949e1006d1ca22bc0b60ea94f09779f11a8f0a29bae250fc7ab313d879f5e7",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "f9949e1006d1ca22bc0b60ea94f09779f11a8f0a29bae250fc7ab313d879f5e7",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "f9949e1006d1ca22bc0b60ea94f09779f11a8f0a29bae250fc7ab313d879f5e7",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "K01",
+   "title": "keys by code point (U+FF61 before U+1F600), Python sort_keys",
+   "stored_b64": "eyLvvaEiOjEsIvCfmIAiOjJ9",
+   "output_hash": "a325e3cddf75ad1f592547acabd8033c6dcca06a4d9d9caacf65e5349cc6e30c",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "c265de3d33291482eef3c7c19e4a939f9e712cd9ce0c5bd3422e1b7651368fb8",
+    "equals_output_hash": false
+   },
+   "capsule": {
+    "digest": "c265de3d33291482eef3c7c19e4a939f9e712cd9ce0c5bd3422e1b7651368fb8",
+    "equals_output_hash": false
+   }
+  },
+  {
+   "id": "K02",
+   "title": "same keys in RFC 8785 UTF-16 order (U+1F600 first)",
+   "stored_b64": "eyLwn5iAIjoyLCLvvaEiOjF9",
+   "output_hash": "c265de3d33291482eef3c7c19e4a939f9e712cd9ce0c5bd3422e1b7651368fb8",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "c265de3d33291482eef3c7c19e4a939f9e712cd9ce0c5bd3422e1b7651368fb8",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "c265de3d33291482eef3c7c19e4a939f9e712cd9ce0c5bd3422e1b7651368fb8",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "D01",
+   "title": "duplicate key",
+   "stored_b64": "eyJhIjoxLCJhIjoyfQ==",
+   "output_hash": "1c53ee0df7b12fd4d65b976120c7fa6b847dc41dffd7f0331c3237a1ceab1756",
+   "json": "not one JSON value: ValueError",
+   "rfc8785": {
+    "digest": null,
+    "refused": "not one JSON value",
+    "equals_output_hash": null
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "not one JSON value",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "T01",
+   "title": "non-JSON text output 'sunny, 75F'",
+   "stored_b64": "c3VubnksIDc1Rg==",
+   "output_hash": "aa33414bc33cbf7adccb10bb897551d96bcc0c7aa2bfee1742fc0d7b9cae4c13",
+   "json": "not one JSON value: JSONDecodeError",
+   "rfc8785": {
+    "digest": null,
+    "refused": "not one JSON value",
+    "equals_output_hash": null
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "not one JSON value",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "T02",
+   "title": "empty output (zero bytes)",
+   "stored_b64": "",
+   "output_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "json": "not one JSON value: JSONDecodeError",
+   "rfc8785": {
+    "digest": null,
+    "refused": "not one JSON value",
+    "equals_output_hash": null
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "not one JSON value",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "T03",
+   "title": "JSON string scalar",
+   "stored_b64": "InN1bm55LCA3NUYi",
+   "output_hash": "7af08f1b54264ec25942326b606a84adacb02877716b67655a5102df83dee53d",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "7af08f1b54264ec25942326b606a84adacb02877716b67655a5102df83dee53d",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "7af08f1b54264ec25942326b606a84adacb02877716b67655a5102df83dee53d",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "N10",
+   "title": "2^53-1, the largest safe integer",
+   "stored_b64": "eyJuIjo5MDA3MTk5MjU0NzQwOTkxfQ==",
+   "output_hash": "e1da48c6a6089f06ecb4e0a2259e658e3786b2420f52baccdf929ec6460d7b41",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "e1da48c6a6089f06ecb4e0a2259e658e3786b2420f52baccdf929ec6460d7b41",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "e1da48c6a6089f06ecb4e0a2259e658e3786b2420f52baccdf929ec6460d7b41",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "N11",
+   "title": "2^53 integer",
+   "stored_b64": "eyJuIjo5MDA3MTk5MjU0NzQwOTkyfQ==",
+   "output_hash": "66c87d9cb3014e05a11baa97df62282d89d425f22ee15816577c84534e2ef1bb",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "66c87d9cb3014e05a11baa97df62282d89d425f22ee15816577c84534e2ef1bb",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "UnsafeIntegerError",
+    "equals_output_hash": null
+   }
+  },
+  {
+   "id": "N12",
+   "title": "-(2^53-1), the smallest safe integer",
+   "stored_b64": "eyJuIjotOTAwNzE5OTI1NDc0MDk5MX0=",
+   "output_hash": "d49d713821fc149f81ef6ca8054beeba696f5da052f0ab3e2d773808c5a9d625",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "d49d713821fc149f81ef6ca8054beeba696f5da052f0ab3e2d773808c5a9d625",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": "d49d713821fc149f81ef6ca8054beeba696f5da052f0ab3e2d773808c5a9d625",
+    "equals_output_hash": true
+   }
+  },
+  {
+   "id": "N13",
+   "title": "-2^53 integer",
+   "stored_b64": "eyJuIjotOTAwNzE5OTI1NDc0MDk5Mn0=",
+   "output_hash": "b05a958438727696a33ea9f819b69ca4ea39b5ee89f0f80a61d5f813875f9734",
+   "json": "one JSON value",
+   "rfc8785": {
+    "digest": "b05a958438727696a33ea9f819b69ca4ea39b5ee89f0f80a61d5f813875f9734",
+    "equals_output_hash": true
+   },
+   "capsule": {
+    "digest": null,
+    "refused": "UnsafeIntegerError",
+    "equals_output_hash": null
+   }
+  }
+ ]
+}

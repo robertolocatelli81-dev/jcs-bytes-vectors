@@ -1,4 +1,4 @@
-"""Check vectors/jcs-bytes-v1.json, and optionally a JCS implementation against it. Python standard library only.
+"""Check vectors/jcs-bytes-v2.json (or --file another), and optionally a JCS implementation against it. Python standard library only.
 
   python3 verify.py                                   integrity of the file (exit 0 = every check holds)
   python3 verify.py --jcs MODULE:FUNCTION --profile rfc8785|capsule
@@ -23,7 +23,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT = os.path.join(HERE, "vectors", "jcs-bytes-v1.json")
+DEFAULT = os.path.join(HERE, "vectors", "jcs-bytes-v2.json")    # v1, the 31 cases of 0.1.0, stays as published
 MAX_BYTES = 16 * 1024 * 1024
 TOP = {"format", "about", "generated_with", "cases"}
 GENERATED = {"rfc8785", "capsule", "agreement"}
@@ -199,7 +199,7 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):            # a name outside the code page must not end in a traceback
         sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
-    ap.add_argument("--file", action=Once, help="default: vectors/jcs-bytes-v1.json next to this script")
+    ap.add_argument("--file", action=Once, help="default: vectors/jcs-bytes-v2.json next to this script")
     ap.add_argument("--jcs", action=Once, help="MODULE:FUNCTION taking a JSON value, returning bytes")
     ap.add_argument("--profile", action=Once, choices=("rfc8785", "capsule"))
     a = ap.parse_args(argv)

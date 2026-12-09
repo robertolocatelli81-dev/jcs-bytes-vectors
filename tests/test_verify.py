@@ -33,13 +33,31 @@ class File(unittest.TestCase):
                 v = str(c[k]["equals_output_hash"])
                 out[v] = out.get(v, 0) + 1
             return out
-        self.assertEqual(len(DOC["cases"]), 31)
-        self.assertEqual(count("capsule"), {"True": 12, "False": 9, "None": 10})
-        self.assertEqual(count("rfc8785"), {"True": 14, "False": 11, "None": 6})
+        self.assertEqual(len(DOC["cases"]), 35)
+        self.assertEqual(count("capsule"), {"True": 14, "False": 9, "None": 12})
+        self.assertEqual(count("rfc8785"), {"True": 18, "False": 11, "None": 6})
+
+    def test_v1_is_the_file_of_0_1_0_and_v2_extends_it(self):
+        # v1 is pinned by its sha256 elsewhere (AP2#290): never rewritten; v2 = its 31 cases, then N10-N13
+        v1 = os.path.join(ROOT, "vectors", "jcs-bytes-v1.json")
+        with open(v1, "rb") as fh:
+            raw = fh.read()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), "6252f3dc67491822382a72a4cb5e072fddbe4ee93b38026667a6796c9bdf0dae")
+        old = json.loads(raw)
+        self.assertEqual(verify.check_file(old), [])
+        self.assertEqual(DOC["cases"][:31], old["cases"])
+        self.assertEqual([c["id"] for c in DOC["cases"][31:]], ["N10", "N11", "N12", "N13"])
+
+    def test_the_bound_of_the_safe_range(self):
+        # 2^53 is exact as a double (RFC 8785 serializes it) but outside the Capsule profile's +/-(2^53-1)
+        got = {c["id"]: (json.loads(base64.b64decode(c["stored_b64"]))["n"], c["rfc8785"]["digest"] is not None,
+                         c["capsule"]["digest"] is not None) for c in DOC["cases"] if c["id"] in ("N10", "N11", "N12", "N13", "N07")}
+        self.assertEqual(got, {"N10": (2**53 - 1, True, True), "N11": (2**53, True, False), "N12": (-(2**53 - 1), True, True),
+                               "N13": (-(2**53), True, False), "N07": (2**53 + 1, False, False)})
 
     def test_the_two_profiles_agree_where_both_give_a_digest(self):
         both = [c for c in DOC["cases"] if c["rfc8785"]["digest"] and c["capsule"]["digest"]]
-        self.assertEqual(len(both), 21)
+        self.assertEqual(len(both), 23)
         self.assertEqual([c["id"] for c in both if c["rfc8785"]["digest"] != c["capsule"]["digest"]], [])
         # the Capsule profile only narrows RFC 8785: it never gives a digest where the RFC 8785 column has none
         self.assertEqual([c["id"] for c in DOC["cases"] if c["capsule"]["digest"] and not c["rfc8785"]["digest"]], [])
@@ -232,20 +250,20 @@ class Implementations(unittest.TestCase):
     def test_refusing_everything_is_caught(self):
         def never(_v):
             raise ValueError("no")
-        self.assertEqual(len(verify.check_impl(DOC, never, "capsule")), 21)
-        self.assertEqual(len(verify.check_impl(DOC, never, "rfc8785")), 25)
+        self.assertEqual(len(verify.check_impl(DOC, never, "capsule")), 23)
+        self.assertEqual(len(verify.check_impl(DOC, never, "rfc8785")), 29)
 
         def never_another_way(_v):                    # any subclass of Exception is a refusal
             raise KeyError("no")
-        self.assertEqual(len(verify.check_impl(DOC, never_another_way, "capsule")), 21)
+        self.assertEqual(len(verify.check_impl(DOC, never_another_way, "capsule")), 23)
         accepts = [b for b in verify.check_impl(DOC, lambda v: b"x", "capsule") if b.startswith("N02")]
         self.assertEqual(accepts, ["N02: gave %s, expected a refusal (FloatInDigestError)" % hashlib.sha256(b"x").hexdigest()])
 
     def test_a_result_that_is_not_bytes_is_not_a_refusal(self):
-        # 28 cases hold one JSON value: each must fail, also those where a refusal is expected
+        # 32 cases hold one JSON value: each must fail, also those where a refusal is expected
         for result in ("text", None, 5):
             bad = verify.check_impl(DOC, lambda v: result, "capsule")
-            self.assertEqual(len(bad), 28, bad)
+            self.assertEqual(len(bad), 32, bad)
             self.assertTrue(all("returned %s, not bytes" % type(result).__name__ in b for b in bad), bad)
 
     def test_an_exit_is_not_a_refusal(self):
@@ -253,7 +271,7 @@ class Implementations(unittest.TestCase):
             def leave(_v, exc=exc):
                 raise exc
             bad = verify.check_impl(DOC, leave, "rfc8785")
-            self.assertEqual(len(bad), 28, bad)
+            self.assertEqual(len(bad), 32, bad)
             self.assertTrue(all("left with %s, which is not a refusal" % type(exc).__name__ in b for b in bad), bad)
 
         def interrupt(_v):
@@ -277,8 +295,8 @@ class Implementations(unittest.TestCase):
         self.assertEqual(by_id["N09"], "N09: refused (ValueError), expected digest %s" % first(DOC, "N09")["output_hash"])
         self.assertEqual(by_id["N04"], "N04: gave %s, expected %s" % (hashlib.sha256(b"y").hexdigest(),
                                                                     first(DOC, "N04")["rfc8785"]["digest"]))
-        # 28 cases hold one JSON value; right on N01, N02 and N03 (100, 100.0 and 1e2 are equal values in Python)
-        self.assertEqual(len(bad), 25)
+        # 32 cases hold one JSON value; right on N01, N02 and N03 (100, 100.0 and 1e2 are equal values in Python)
+        self.assertEqual(len(bad), 29)
 
 
 class Cli(unittest.TestCase):
@@ -298,7 +316,7 @@ class Cli(unittest.TestCase):
                 json.dump(doc, fh)
             r = self.run_cli("--file", p)
             self.assertEqual(r.returncode, 1)
-            self.assertEqual(r.stdout.splitlines()[-1], b"v.json: 31 cases, 3 failures")   # the hash and the two flags that compare with it
+            self.assertEqual(r.stdout.splitlines()[-1], b"v.json: 35 cases, 3 failures")   # the hash and the two flags that compare with it
             for raw, last in ((b"[]", b"v.json: 0 cases, 1 failures"), (b'{"cases":[1,2]}', b"v.json: 2 cases, 1 failures"),
                               (b'{"cases":{"a":1}}', b"v.json: 0 cases, 1 failures")):
                 with open(p, "wb") as fh:
@@ -374,10 +392,10 @@ class Cli(unittest.TestCase):
                 r = self.run_cli("--jcs", spec, "--profile", "rfc8785", PYTHONPATH=d)
                 self.assertEqual(r.returncode, 2, spec)
                 self.assertTrue(r.stdout.startswith(("cannot load %s: %s" % (spec, why)).encode()), r.stdout)
-            for spec, failures in (("jbv_impls:leave", 28), ("jbv_impls:text", 28), ("jbv_impls:never", 25)):
+            for spec, failures in (("jbv_impls:leave", 32), ("jbv_impls:text", 32), ("jbv_impls:never", 29)):
                 r = self.run_cli("--jcs", spec, "--profile", "rfc8785", PYTHONPATH=d)
                 self.assertEqual(r.returncode, 1, spec)
-                self.assertTrue(r.stdout.endswith(("jcs-bytes-v1.json: 31 cases, %d failures (%s, profile rfc8785)\n"
+                self.assertTrue(r.stdout.endswith(("jcs-bytes-v2.json: 35 cases, %d failures (%s, profile rfc8785)\n"
                                                    % (failures, spec)).encode().replace(b"\n", os.linesep.encode())), r.stdout)
             # a file that fails its own checks: the function is not run, and the last line says so
             p = os.path.join(d, "v.json")
