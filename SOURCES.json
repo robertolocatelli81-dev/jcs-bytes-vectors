@@ -1,0 +1,19 @@
+{
+  "format": "omega-sources/1",
+  "sources": [
+    {
+      "id": "d-mih-scitt-agent-action-capsule",
+      "kind": "ietf-draft",
+      "ref": "draft-mih-scitt-agent-action-capsule",
+      "pinned": "06 Active",
+      "why": "action capsules whose JCS bytes the vectors pin (verify.py, README)"
+    },
+    {
+      "id": "omega-nucleo-fonti",
+      "kind": "github-commit",
+      "ref": "robertolocatelli81-dev/omega-nucleo-comune@main:fonti.py",
+      "pinned": "58268c0b80fc66f3bd18c433619b5de7e36a5261",
+      "why": "this check itself (.github/workflows/sources-drift.yml checks out fonti.py at this commit)"
+    }
+  ]
+}
