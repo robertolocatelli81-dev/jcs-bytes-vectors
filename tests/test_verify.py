@@ -20,7 +20,7 @@ V2_PATH = os.path.join(ROOT, "vectors", "jcs-bytes-v2.json")
 with open(V2_PATH, encoding="utf-8") as fh:
     V2 = json.load(fh)
 SHA_V2 = "8e3fb22db49a17325059eed06bb5306800b1a32e8966ed52ab9103d17106fee6"
-SHA_V3 = "08f32df4d72db84a9fd866f1b8a2ec1f48a0fed343ae77eb2b8134dc9e951b82"
+SHA_V3 = "48b97b4b5601f207760101f2b0706a9b356c935c671e516c0ae4bbd43c032597"
 N11_BYTES = b'{"n":9007199254740992}'                   # what a reader of doubles gives on N07
 
 
@@ -59,7 +59,7 @@ class File(unittest.TestCase):
         self.assertEqual(V2["cases"][:31], old["cases"])
 
     def test_v3_is_v2_with_the_outcomes_that_rfc_8785_also_allows(self):
-        # the same 35 cases, in format 2; nothing else differs but one sentence in about and also_allowed on two columns
+        # the same 35 cases, in format 2; nothing else differs but one sentence in about and also_allowed on three columns
         self.assertEqual((V2["format"], DOC["format"]), (verify.FORMAT_1, verify.FORMAT_2))
         self.assertTrue(DOC["about"].startswith(V2["about"] + " A column may carry 'also_allowed'"))
         self.assertEqual(DOC["generated_with"], V2["generated_with"])
@@ -70,7 +70,10 @@ class File(unittest.TestCase):
                 if "also_allowed" in c[k]:
                     also[c["id"], k] = c[k].pop("also_allowed")
         self.assertEqual(stripped, V2["cases"])
-        self.assertEqual(sorted(also), [("N05", "rfc8785"), ("N07", "rfc8785")])
+        self.assertEqual(sorted(also), [("N05", "capsule"), ("N05", "rfc8785"), ("N07", "rfc8785")])
+        self.assertIsNone(also["N05", "capsule"]["digest"])          # the Capsule profile is plain JCS on -0: same erratum
+        self.assertIn("erratum 7920", also["N05", "capsule"]["why"])
+        self.assertEqual(first(DOC, "N05")["capsule"]["digest"], first(DOC, "N05")["rfc8785"]["digest"])
         self.assertIsNone(also["N05", "rfc8785"]["digest"])                                  # a refusal: erratum 7920
         self.assertIn("Erratum 7920", also["N05", "rfc8785"]["why"])
         self.assertEqual(first(DOC, "N05")["rfc8785"]["digest"], hashlib.sha256(b'{"n":0}').hexdigest())
@@ -79,8 +82,8 @@ class File(unittest.TestCase):
         self.assertEqual(also["N07", "rfc8785"]["digest"], hashlib.sha256(N11_BYTES).hexdigest())
         self.assertEqual(base64.b64decode(first(DOC, "N11")["stored_b64"]), N11_BYTES)
         self.assertIsNone(first(DOC, "N07")["rfc8785"]["digest"])
-        # format 1 does not know also_allowed: the two columns fail, and nothing else; format 2 reads a file without it
-        self.assertEqual(len(verify.check_file(dict(DOC, format=verify.FORMAT_1))), 2)
+        # format 1 does not know also_allowed: the three columns fail, and nothing else; format 2 reads a file without it
+        self.assertEqual(len(verify.check_file(dict(DOC, format=verify.FORMAT_1))), 3)
         self.assertEqual(verify.check_file(dict(V2, format=verify.FORMAT_2)), [])
         d = copy.deepcopy(V2)
         first(d, "N07")["rfc8785"]["also_allowed"] = dict(also["N07", "rfc8785"])
@@ -288,13 +291,14 @@ class Implementations(unittest.TestCase):
     def test_refusing_everything_is_caught(self):
         def never(_v):
             raise ValueError("no")
-        self.assertEqual(len(verify.check_impl(DOC, never, "capsule")), 23)
+        self.assertEqual(len(verify.check_impl(V2, never, "capsule")), 23)
+        self.assertEqual(len(verify.check_impl(DOC, never, "capsule")), 22)      # v3: on N05 a refusal is also allowed
         self.assertEqual(len(verify.check_impl(V2, never, "rfc8785")), 29)
         self.assertEqual(len(verify.check_impl(DOC, never, "rfc8785")), 28)   # v3: on N05 a refusal is also allowed
 
         def never_another_way(_v):                    # any subclass of Exception is a refusal
             raise KeyError("no")
-        self.assertEqual(len(verify.check_impl(DOC, never_another_way, "capsule")), 23)
+        self.assertEqual(len(verify.check_impl(DOC, never_another_way, "capsule")), 22)
         accepts = [b for b in verify.check_impl(DOC, lambda v: b"x", "capsule") if b.startswith("N02")]
         self.assertEqual(accepts, ["N02: gave %s, expected a refusal (FloatInDigestError)" % hashlib.sha256(b"x").hexdigest()])
 
@@ -399,9 +403,23 @@ class AlsoAllowed(unittest.TestCase):
             self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", {cid: N11_BYTES})), [cid])
         for cid in ("N11", "N13", "T03"):
             self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", {cid: ValueError("no")})), [cid])
-        # the Capsule column has none: its profile refuses N07 and does not round it
+        # the Capsule column has none on N07: its profile refuses N07 and does not round it
         self.assertEqual(self.ids(DOC, table(DOC, "capsule", {"N07": N11_BYTES}), "capsule"), ["N07"])
-        self.assertEqual(self.ids(DOC, table(DOC, "capsule", {"N05": ValueError("-0")}), "capsule"), ["N05"])
+        # on N05 the Capsule column has the refusal of the erratum too, and no third outcome
+        self.assertEqual(self.ids(DOC, table(DOC, "capsule", {"N05": ValueError("-0")}), "capsule"), [])
+        self.assertEqual(self.ids(V2, table(V2, "capsule", {"N05": ValueError("-0")}), "capsule"), ["N05"])
+        self.assertEqual(self.ids(DOC, table(DOC, "capsule", {"N05": b"x"}), "capsule"), ["N05"])
+
+    def test_the_message_names_both_digests_when_a_refusal_is_neither(self):
+        # no column of v3 has two digests: the format allows it, so the message of a refusal is checked on a made one
+        d = copy.deepcopy(V2)
+        d["format"] = verify.FORMAT_2
+        other = hashlib.sha256(b"y").hexdigest()
+        first(d, "N01")["rfc8785"]["also_allowed"] = {"digest": other, "why": "x"}
+        self.assertEqual(verify.check_file(d), [])
+        self.assertEqual(verify.check_impl(d, table(d, "rfc8785", {"N01": ValueError("no")}), "rfc8785"),
+                         ["N01: refused (ValueError), expected digest %s or %s" % (first(d, "N01")["rfc8785"]["digest"], other)])
+        self.assertEqual(self.ids(d, table(d, "rfc8785", {"N01": b"y"})), [])
 
 
 JUNK = (None, True, False, 0, 1, -1, 1.5, "", "x", "A" * 64, "0" * 63, "0" * 65, [], ["x"], {}, {"digest": None},
@@ -435,7 +453,7 @@ class Closed(unittest.TestCase):
                     continue
                 box[key] = junk
                 bad = verify.check_file(d)
-                # a text member takes any text and an id any new text (7 of the 20 values, on 59 + 35 members); on N05
+                # a text member takes any text and an id any new text (7 of the 20 values, on 60 + 35 members); on N05
                 # another also_allowed of the right shape is one
                 fine = isinstance(junk, str) and junk != "" and (name in FREE_TEXT or name == "id") \
                     or name == "also_allowed" and junk == {"digest": None, "why": "x"} and box["digest"] is not None
@@ -444,7 +462,7 @@ class Closed(unittest.TestCase):
                 passed += fine
             box[key] = keep
         self.assertEqual(verify.check_file(d), [])                        # every member was put back
-        self.assertEqual((len(self.nodes(d)), n, passed), (416, 8198, 659))
+        self.assertEqual((len(self.nodes(d)), n, passed), (419, 8257, 667))
 
     def test_a_member_removed_fails_at_every_level(self):
         d = copy.deepcopy(DOC)
@@ -455,7 +473,7 @@ class Closed(unittest.TestCase):
             self.assertEqual(verify.check_file(d) == [], fine, name)
             box[key] = keep
             n += 1
-        self.assertEqual(n, 416)
+        self.assertEqual(n, 419)
 
     def test_a_new_member_fails_at_every_level(self):
         d = copy.deepcopy(DOC)
@@ -463,7 +481,7 @@ class Closed(unittest.TestCase):
         for c in d["cases"]:
             boxes += [c, c["rfc8785"], c["capsule"]] + [col["also_allowed"] for col in (c["rfc8785"], c["capsule"])
                                                          if "also_allowed" in col]
-        self.assertEqual(len(boxes), 2 + 35 * 3 + 2)
+        self.assertEqual(len(boxes), 2 + 35 * 3 + 3)
         n = 0
         for box in boxes:
             for name in ("x", "", "Digest", "digest ", "also_allowed2", "ALSO_ALLOWED", "why2", "\u00e9", "refused2", "id2"):
@@ -473,7 +491,7 @@ class Closed(unittest.TestCase):
                     self.assertNotEqual(verify.check_file(d), [], (name, value))
                     del box[name]
                     n += 1
-        self.assertEqual(n, 109 * 10 * 5)
+        self.assertEqual(n, 110 * 10 * 5)
         self.assertEqual(verify.check_file(d), [])
 
     def test_also_allowed_on_every_column(self):
@@ -514,7 +532,7 @@ class Closed(unittest.TestCase):
             n += 1
         self.assertEqual(verify.loads("\n".join(lines).encode()), DOC)
         # by indentation: the top, generated_with, a case, a column, also_allowed
-        self.assertEqual((n, sorted(levels)), (342, [1, 2, 3, 4, 5]))
+        self.assertEqual((n, sorted(levels)), (344, [1, 2, 3, 4, 5]))
 
 
 class Cli(unittest.TestCase):

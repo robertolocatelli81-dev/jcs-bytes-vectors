@@ -2,27 +2,29 @@
 
 ## 0.2.1 (unreleased)
 
-Corrected: on two cases the RFC 8785 column of v2 has one outcome where RFC 8785 allows two, so an implementation that
+Corrected: on two cases v2 has one outcome where RFC 8785 does not exclude a second one, so an implementation that
 takes the other one is reported as a failure.
 
 - N07 (2^53+1): v2 expects a refusal. RFC 8785 does not require it: section 3.1 puts the requirement on the data, and
   section 3.2.2 shows a number rounded on parsing. An implementation that reads numbers as doubles gives the bytes of
   N11. Both outcomes are now allowed; the refusal stays the outcome of the column and is the safer one (README).
 - N05 (`-0`): erratum 7920 of RFC 8785 (technical, Verified 2024-05-15) says that a parser SHOULD generate an error
-  on -0. v2 allows only the digest of `{"n":0}` (Appendix B). Both outcomes are now allowed.
+  on -0. v2 allows only the digest of `{"n":0}` (Appendix B). Both outcomes are now allowed, in the RFC 8785 column
+  and in the Capsule column, whose profile computes its digests with plain RFC 8785 and has no rule of its own on -0.
 
 How: vectors/jcs-bytes-v3.json, format `jcs-bytes-vectors/2`: the 35 cases of v2, same stored bytes and same columns,
-plus the optional member `also_allowed` (`digest`, `why`) on those two columns. verify.py reads v3 by default, accepts
-either outcome where `also_allowed` is present, and is closed on the new member as on the others. v1 and v2 are
-unchanged (sha256 6252f3dc…0dae and 8e3fb22d…fee6) and still readable with `--file`; tests pin the three files.
+plus the optional member `also_allowed` (`digest`, `why`) on three columns (N05 in both, N07 in RFC 8785). verify.py
+reads v3 by default, accepts either outcome where `also_allowed` is present, and is closed on the new member as on the
+others. v1 and v2 are unchanged (sha256 6252f3dc…0dae and 8e3fb22d…fee6) and still readable with `--file`; tests pin
+the three files.
 The other 33 cases were checked again against RFC 8785, its two verified errata and RFC 7493 as of 2026-12-24: one
-outcome each, with the passage in the README.
+outcome each in the RFC 8785 column, with the passage in the README.
 
 Measured on 2026-12-24: gowebpki/jcs 1.0.2 (Go) agrees with the RFC 8785 column on 34 of 35 cases of v2 (all but N07)
 and on 35 of 35 of v3.
 
-tests/test_verify.py: 32 tests (0.2.0: 22). The new ones generate damage at every level of v3 (a value of another
-type at each of its 416 members, each member removed, new members, a member name twice, `also_allowed` on each of the
+tests/test_verify.py: 33 tests (0.2.0: 22). The new ones generate damage at every level of v3 (a value of another
+type at each of its 419 members, each member removed, new members, a member name twice, `also_allowed` on each of the
 70 columns) and each must be a failure.
 
 CI: the macOS jobs are a job of their own, at most 5 at a time; Linux and Windows on ARM64, macOS 15 and macOS on Intel

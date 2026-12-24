@@ -38,7 +38,7 @@ level.
 
 | Profile | equal to output_hash | different | no digest | with `also_allowed` |
 |---|---|---|---|---|
-| capsule | 14 | 9 | 12 | 0 |
+| capsule | 14 | 9 | 12 | 1 (N05) |
 | rfc8785 | 18 | 11 | 6 | 2 (N05, N07) |
 
 The cases cover a payment result stored six ways (C01-C06), numbers (N01-N13, including `100`, `100.0`, `1e2`, `-0`, 2^53+1,
@@ -60,12 +60,12 @@ N06, on v2 and v3 on those and N11 and N13.
 |---|---|---|---|---|
 | `vectors/jcs-bytes-v1.json` | `jcs-bytes-vectors/1` | 0.1.0 | 31 | `6252f3dc…0dae` |
 | `vectors/jcs-bytes-v2.json` | `jcs-bytes-vectors/1` | 0.2.0 | 35 | `8e3fb22d…fee6` |
-| `vectors/jcs-bytes-v3.json` | `jcs-bytes-vectors/2` | 0.2.1 | 35 | `08f32df4…1b82` |
+| `vectors/jcs-bytes-v3.json` | `jcs-bytes-vectors/2` | 0.2.1 | 35 | `48b97b4b…2597` |
 
 A published file is never rewritten: v1 and v2 are kept byte for byte, and whoever pinned one by its sha256 keeps the
 same answers. v2 is the 31 cases of v1 in the same order followed by N10-N13. v3 is the 35 cases of v2 with the same
 stored bytes and the same two columns; it differs in `format`, in one sentence added to `about` and in `also_allowed`
-on two columns. `python3 verify.py --file vectors/jcs-bytes-v2.json` checks an older file. `verify.py` reads these two
+on three columns. `python3 verify.py --file vectors/jcs-bytes-v2.json` checks an older file. `verify.py` reads these two
 formats and refuses any other value of `format`.
 
 **Format 2** (`jcs-bytes-vectors/2`, since 0.2.1) is format 1 plus one optional member of a column:
@@ -81,10 +81,10 @@ outcome of the reference implementation. In a file of format 1 `also_allowed` is
 
 ## RFC 8785 column: where the RFC allows one outcome and where two
 
-In v1 and v2 every column has one outcome. On two cases RFC 8785 allows another one, and against v2 an implementation
-that takes it is reported as a failure: N07, where v2 expects a refusal that the RFC does not require, and N05,
-where v2 does not take into account a verified erratum. v3 lists both outcomes on these two cases. To judge an
-RFC 8785 implementation, use v3.
+In v1 and v2 every column has one outcome. On two cases RFC 8785 does not exclude another one, and against v2 an
+implementation that takes it is reported as a failure: N07, where v2 expects a refusal that the RFC does not require,
+and N05, where v2 does not take into account a verified erratum. v3 lists both outcomes on these two cases. To judge
+an RFC 8785 implementation, use v3.
 
 Read on 2026-12-24 from rfc-editor.org: RFC 8785 (Informational, Independent stream, June 2020, not obsoleted, not
 updated), its two errata, both Verified (7920, technical, and 6292, editorial, a section number of ECMA-262), and
@@ -94,7 +94,7 @@ RFC 7493 (Proposed Standard, March 2015, not obsoleted, not updated; two errata,
 | Cases | Outcomes of the RFC 8785 column | Passage |
 |---|---|---|
 | N05 `-0` | the digest of `{"n":0}`; **also a refusal** | Appendix B serializes "Minus zero" as `0`. Erratum 7920 (Verified 2024-05-15) adds to section 5 that a JSON parser following the specification "SHOULD generate an error condition" when it encounters -0. |
-| N07 2^53+1 | a refusal; **also the digest of `{"n":9007199254740992}`**, the bytes of N11 | Section 3.1 requires of the data that numbers be "expressible as IEEE 754 [IEEE754] double-precision values" and does not say what an implementation does with one that is not. Section 3.2.2 parses `333333333.33333329`, serializes `333333333.3333333` and says that "numbers are subject to rounding as well". The RFC has two notes that require an implementation to terminate with an error: lone surrogates (3.2.2.2) and NaN and Infinity (3.2.2.3). |
+| N07 2^53+1 | a refusal; **also the digest of `{"n":9007199254740992}`**, the bytes of N11 | Section 3.1 requires of the data that numbers be "expressible as IEEE 754 [IEEE754] double-precision values" and does not say what an implementation does with one that is not. Section 3.2.2 parses `333333333.33333329`, serializes `333333333.3333333` and says that "numbers are subject to rounding as well". The RFC has two notes that require an implementation to terminate with an error: lone surrogates (3.2.2.2) and NaN and Infinity (3.2.2.3). Section 5 is about the application and not about the canonicalization: in a signature scheme it MUST "Parse the JSON data and verify that it adheres to I-JSON" before acting on received data, and abort if that fails. RFC 7493 section 2.2 has a recommendation on such a number, not a prohibition: I-JSON messages "SHOULD NOT include numbers that express greater magnitude or precision than an IEEE 754 double precision number provides". |
 | N08 `1e400` | a refusal | As a double it is Infinity, and section 3.2.2.3 says that NaN or Infinity "MUST cause a compliant JCS implementation to terminate with an appropriate error". No serialization of it is defined. |
 | U09 lone surrogate | a refusal | Section 3.2.2.2: lone surrogates "MUST cause a compliant JCS implementation to terminate with an appropriate error". |
 | N11, N13 (2^53, -2^53) | a digest | Both are exact as doubles and Appendix B gives their serialization. Its note (1) says that true integers SHOULD be within +/-9007199254740991 and that "how numbers are used in applications does not affect the JCS algorithm". An implementation that refuses them applies a rule of its own; the Capsule column pins that rule. |
@@ -120,7 +120,11 @@ N11. gowebpki/jcs 1.0.2, which parses the bytes itself, agrees with the RFC 8785
 measured here refuses `-0`, so the refusal of N05 is in the file because of the erratum and not because of a
 measurement.
 
-The Capsule column has no `also_allowed`: its profile refuses integers outside the safe range, N07 among them.
+The Capsule column has `also_allowed` on N05 and not on N07. On N05 the profile computes its digests "with plain JSON
+Canonicalization Scheme (JCS) [RFC8785]" (section 2 of the draft, -06 and -07) and has no rule of its own on -0, so
+the erratum applies to it as to the RFC 8785 column: a refusal is allowed there too. agent-action-capsule 0.19.0 and
+0.25.0, which receive the value as Python reads it, give the digest of `{"n":0}`. On N07 the profile has its own rule:
+it refuses integers outside the safe range.
 
 ## Where the expected values come from
 
@@ -129,9 +133,9 @@ column and agent-action-capsule 0.19.0 (`agent_action_capsule.canonical.jcs`) fo
 same digest on the 23 cases where both give one. No code of either is included. Run again on 2026-12-24 against v3,
 the versions then current, cryptovalid-opencore 0.32.0 and agent-action-capsule 0.25.0, give the same outcome on
 every case of their column. The measurement behind the 31 cases
-of v1 is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuecomment-7533042856. The two
-`also_allowed` outcomes of v3 come from the passages above: a refusal has no digest, and the digest of N07 is the
-SHA-256 of the stored bytes of N11.
+of v1 is described in https://github.com/google-agentic-commerce/AP2/issues/290#issuecomment-7533042856. The three
+`also_allowed` outcomes of v3 come from the passages above: a refusal (N05, both columns) has no digest, and the
+digest of N07 is the SHA-256 of the stored bytes of N11.
 
 ## Limits
 

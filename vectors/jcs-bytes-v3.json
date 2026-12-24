@@ -176,7 +176,11 @@
    },
    "capsule": {
     "digest": "f3013f933b9fb80ab6d995e7ad9da36f683837ba1d81e950c943d40111eac2f0",
-    "equals_output_hash": false
+    "equals_output_hash": false,
+    "also_allowed": {
+     "digest": null,
+     "why": "The Capsule profile computes its digests with plain JCS [RFC8785] (draft-mih-scitt-agent-action-capsule-07 section 2) and has no rule of its own on -0, so erratum 7920 of RFC 8785 (Technical, Verified 2024-05-15) applies to this column as to the rfc8785 one: a refusal is the recommended outcome. The digest of this column is that of {\"n\":0}."
+    }
    }
   },
   {
