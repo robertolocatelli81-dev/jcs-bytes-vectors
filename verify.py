@@ -1,17 +1,20 @@
-"""Check vectors/jcs-bytes-v2.json (or --file another), and optionally a JCS implementation against it. Python standard library only.
+"""Check vectors/jcs-bytes-v3.json (or --file another), and optionally a JCS implementation against it. Python standard library only.
 
   python3 verify.py                                   integrity of the file (exit 0 = every check holds)
   python3 verify.py --jcs MODULE:FUNCTION --profile rfc8785|capsule
                                                       run FUNCTION(value) -> bytes on every case that holds one JSON
                                                       value; its SHA-256 must be the expected digest, and an
                                                       exception (a subclass of Exception) must occur exactly where
-                                                      the expected digest is null. A result that is not bytes, or
-                                                      an exit (SystemExit and the like), is always a failure.
+                                                      the expected digest is null. Where the column has
+                                                      also_allowed, that outcome passes too. A result that is not
+                                                      bytes, or an exit (SystemExit and the like), is always a
+                                                      failure.
 
 Exit 0 = all checks hold, 1 = a check failed (each failure is printed), 2 = usage, a file that cannot be read (absent,
 not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate member name, nesting deeper than 128 levels, an
 integer of more than 4300 digits) or a function that cannot be loaded.
-The file is closed: a member this script does not know, or one of the wrong type, is a failure, at every level."""
+The file is closed: a member this script does not know, or one of the wrong type, is a failure, at every level.
+Formats: jcs-bytes-vectors/1 (v1, v2) and jcs-bytes-vectors/2 (v3), which adds also_allowed to a column (README)."""
 import argparse
 import base64
 import binascii
@@ -23,15 +26,17 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT = os.path.join(HERE, "vectors", "jcs-bytes-v2.json")    # v1, the 31 cases of 0.1.0, stays as published
+DEFAULT = os.path.join(HERE, "vectors", "jcs-bytes-v3.json")    # v1 and v2 stay as published
 MAX_BYTES = 16 * 1024 * 1024
+FORMAT_1, FORMAT_2 = "jcs-bytes-vectors/1", "jcs-bytes-vectors/2"
 TOP = {"format", "about", "generated_with", "cases"}
 GENERATED = {"rfc8785", "capsule", "agreement"}
 CASE = {"id", "title", "stored_b64", "output_hash", "json", "rfc8785", "capsule"}
 COLUMN_DIGEST = {"digest", "equals_output_hash"}
 COLUMN_REFUSED = {"digest", "refused", "equals_output_hash"}
+ALSO = {"digest", "why"}                              # also_allowed, format 2 only: one more outcome of the column
 HEX64 = re.compile(r"[0-9a-f]{64}")
-MAX_DEPTH = 128                                       # the bound of draft-mih-scitt-agent-action-capsule-06 section 2
+MAX_DEPTH = 128                                       # draft-mih-scitt-agent-action-capsule-06 and -07, section 2
 MAX_INT_DIGITS = 4300                                 # Python's default int_max_str_digits, fixed here for every version
 TOKEN = re.compile(r'\\.|["\[\]{}]')                # an escape pair, a quote or a bracket: one pass, no backtracking
 
@@ -106,7 +111,7 @@ def check_file(doc):
     if not isinstance(doc, dict) or set(doc) != TOP:
         return ["top level: members %s, expected %s" % (sorted(doc) if isinstance(doc, dict) else type(doc).__name__,
                                                          sorted(TOP))]
-    if doc["format"] != "jcs-bytes-vectors/1":
+    if doc["format"] not in (FORMAT_1, FORMAT_2):
         bad.append("format: %r" % (doc["format"],))
     if not text(doc["about"]):
         bad.append("about: not a text")
@@ -147,15 +152,31 @@ def check_file(doc):
                 bad.append("%s.%s: not an object" % (where, k))
                 continue
             d = col.get("digest")
+            members = set(col)
+            if doc["format"] == FORMAT_2 and "also_allowed" in col:
+                members.discard("also_allowed")
+                a = col["also_allowed"]
+                if not isinstance(a, dict) or set(a) != ALSO or not text(a["why"]) or a["digest"] == d or why is not None \
+                        or not (a["digest"] is None or isinstance(a["digest"], str) and HEX64.fullmatch(a["digest"])):
+                    bad.append("%s.%s.also_allowed: needs exactly why (a text) and digest (64 lower-case hex, or null for "
+                               "a refusal), an outcome other than the column's, on bytes that are one JSON value" % (where, k))
             if d is None:
-                if set(col) != COLUMN_REFUSED or not text(col["refused"]) or col["equals_output_hash"] is not None:
+                if members != COLUMN_REFUSED or not text(col["refused"]) or col["equals_output_hash"] is not None:
                     bad.append("%s.%s: a null digest needs exactly refused (a text) and equals_output_hash null" % (where, k))
-            elif set(col) != COLUMN_DIGEST or not isinstance(d, str) or not HEX64.fullmatch(d) \
+            elif members != COLUMN_DIGEST or not isinstance(d, str) or not HEX64.fullmatch(d) \
                     or col["equals_output_hash"] is not (d == c["output_hash"]):
                 bad.append("%s.%s: digest must be 64 lower-case hex and equals_output_hash its comparison" % (where, k))
             if why is not None and d is not None:
                 bad.append("%s.%s: a digest for bytes that are not one JSON value" % (where, k))
     return bad
+
+
+def expected(col):
+    """The outcomes a column allows, in words: its digest or its refusal, then also_allowed if it has one."""
+    out = col["digest"] or "a refusal (%s)" % col["refused"]
+    if "also_allowed" in col:
+        out += " or " + (col["also_allowed"]["digest"] or "a refusal")
+    return out
 
 
 def check_impl(doc, fn, profile):
@@ -165,14 +186,15 @@ def check_impl(doc, fn, profile):
         value, why = parse_value(raw)
         if why is not None:
             continue
-        want = c[profile]["digest"]
+        col = c[profile]
+        allowed = [col["digest"]] + ([col["also_allowed"]["digest"]] if "also_allowed" in col else [])
         try:
             out = fn(value)
         except KeyboardInterrupt:
             raise
         except Exception as e:                        # noqa: BLE001 - any refusal of the implementation counts
-            if want is not None:
-                bad.append("%s: refused (%s), expected digest %s" % (c["id"], type(e).__name__, want))
+            if None not in allowed:
+                bad.append("%s: refused (%s), expected digest %s" % (c["id"], type(e).__name__, expected(col)))
             continue
         except BaseException as e:                    # noqa: BLE001 - sys.exit(0) in fn must not end this check green
             bad.append("%s: left with %s, which is not a refusal" % (c["id"], type(e).__name__))
@@ -181,10 +203,8 @@ def check_impl(doc, fn, profile):
             bad.append("%s: returned %s, not bytes" % (c["id"], type(out).__name__))
             continue
         got = hashlib.sha256(out).hexdigest()
-        if want is None:
-            bad.append("%s: gave %s, expected a refusal (%s)" % (c["id"], got, c[profile]["refused"]))
-        elif got != want:
-            bad.append("%s: gave %s, expected %s" % (c["id"], got, want))
+        if got not in allowed:
+            bad.append("%s: gave %s, expected %s" % (c["id"], got, expected(col)))
     return bad
 
 
@@ -199,7 +219,7 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):            # a name outside the code page must not end in a traceback
         sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
-    ap.add_argument("--file", action=Once, help="default: vectors/jcs-bytes-v2.json next to this script")
+    ap.add_argument("--file", action=Once, help="default: vectors/jcs-bytes-v3.json next to this script")
     ap.add_argument("--jcs", action=Once, help="MODULE:FUNCTION taking a JSON value, returning bytes")
     ap.add_argument("--profile", action=Once, choices=("rfc8785", "capsule"))
     a = ap.parse_args(argv)

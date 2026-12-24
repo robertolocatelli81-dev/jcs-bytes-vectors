@@ -17,18 +17,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-        include:   # the other processor of each system, and the older macOS: the oldest Python published there and the newest
+        include:   # the other processor of each system: the oldest Python published there and the newest
           - {os: ubuntu-24.04-arm, python: "3.9"}
           - {os: ubuntu-24.04-arm, python: "3.14"}
           - {os: windows-11-arm, python: "3.11"}
           - {os: windows-11-arm, python: "3.14"}
-          - {os: macos-15, python: "3.9"}
-          - {os: macos-15, python: "3.14"}
-          - {os: macos-15-intel, python: "3.9"}
-          - {os: macos-26-intel, python: "3.14"}
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -39,6 +35,24 @@ jobs:
         run: python verify.py
       - name: tests (positive controls of the checker)
         run: python -m unittest discover -s tests -v
+
+  test-macos:
+    # the steps of `test` on macOS, 10 jobs: at most 5 at a time, the macOS jobs that GitHub runs together for an account
+    name: verify and tests (python ${{ matrix.python }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        os: [macos-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:   # the older macOS and macOS on Intel: the oldest Python published there and the newest
+          - {os: macos-15, python: "3.9"}
+          - {os: macos-15, python: "3.14"}
+          - {os: macos-15-intel, python: "3.9"}
+          - {os: macos-26-intel, python: "3.14"}
+    steps: *test-steps
 
   lint:
     name: ruff (syntax errors, undefined and unused names)

@@ -5,14 +5,42 @@
       "id": "d-mih-scitt-agent-action-capsule",
       "kind": "ietf-draft",
       "ref": "draft-mih-scitt-agent-action-capsule",
-      "pinned": "06 Active",
-      "why": "action capsules whose JCS bytes the vectors pin (verify.py, README)"
+      "pinned": "07 Active",
+      "why": "action capsules whose JCS bytes the vectors pin (verify.py, README); section 2 has the same JCS rules in -06 and -07"
+    },
+    {
+      "id": "rfc8785-errata",
+      "kind": "url-sha256",
+      "ref": "https://www.rfc-editor.org/errata/rfc8785",
+      "pinned": "a6b93b847a0c74ffb89760521d574150e6ec65cfa5fcd3c1551cccc91e4acbfa",
+      "why": "the errata of RFC 8785 as read on 2026-12-24 (7920 and 6292, Verified): v3 and the README follow them"
+    },
+    {
+      "id": "rfc8785-status",
+      "kind": "url-sha256",
+      "ref": "https://www.rfc-editor.org/rfc/rfc8785.json",
+      "pinned": "c29e098ce407294492a01c6b088e2f081e5259ff79c945d27ebf97bbe33423ba",
+      "why": "RFC 8785 not obsoleted and not updated on 2026-12-24 (README)"
+    },
+    {
+      "id": "rfc7493-errata",
+      "kind": "url-sha256",
+      "ref": "https://www.rfc-editor.org/errata/rfc7493",
+      "pinned": "ce3688ecd62456eb6749078aa74bc16c5aa9a12699ff66248ce1714815fae74c",
+      "why": "the errata of RFC 7493 as read on 2026-12-24 (5354 and 6861, Reported, not Verified) (README)"
+    },
+    {
+      "id": "rfc7493-status",
+      "kind": "url-sha256",
+      "ref": "https://www.rfc-editor.org/rfc/rfc7493.json",
+      "pinned": "fbd0819946cf155ca85d514b4cf8c22165cadab865e401662f6b54cd4a8ed284",
+      "why": "RFC 7493 not obsoleted and not updated on 2026-12-24 (README)"
     },
     {
       "id": "omega-nucleo-fonti",
       "kind": "github-commit",
       "ref": "robertolocatelli81-dev/omega-nucleo-comune@main:fonti.py",
-      "pinned": "58268c0b80fc66f3bd18c433619b5de7e36a5261",
+      "pinned": "7f2abea28a98e2c5972e202340a13456ccaf144d",
       "why": "this check itself (.github/workflows/sources-drift.yml checks out fonti.py at this commit)"
     }
   ]

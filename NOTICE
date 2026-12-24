@@ -11,6 +11,13 @@ This product includes values taken from other works:
 - Case N04 uses the number 97412.55 from base/test-vectors/invalid/input-hash-key-order-20.json of the AER-1
   conformance kit 1.6.1 (https://zambo.dev/aer1/, MIT License, Copyright (c) 2026 Brennan Zambo).
 
+- README.md and the "why" members of vectors/jcs-bytes-v3.json quote short passages, unmodified, of RFC 8785
+  (JSON Canonicalization Scheme, A. Rundgren, B. Jordan, S. Erdtman, June 2020,
+  https://www.rfc-editor.org/rfc/rfc8785), of its erratum 7920 (reported by Peter Patel-Schneider,
+  https://www.rfc-editor.org/errata/eid7920) and of RFC 7493 (The I-JSON Message Format, T. Bray, Ed., March 2015,
+  https://www.rfc-editor.org/rfc/rfc7493). Copyright (c) 2020 and 2015 IETF Trust and the persons identified as the
+  document authors. No RFC text is included beyond these quotations.
+
 The expected digests were computed with cryptovalid-opencore 0.30.0 (cryptovalid_acta.jcs, AGPL-3.0) and
 agent-action-capsule 0.19.0 (agent_action_capsule.canonical.jcs, BSD-3-Clause AND Apache-2.0). No code of either
 is included here.

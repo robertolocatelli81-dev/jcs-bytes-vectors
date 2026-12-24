@@ -16,6 +16,12 @@ import verify  # noqa: E402
 
 with open(verify.DEFAULT, encoding="utf-8") as fh:
     DOC = json.load(fh)
+V2_PATH = os.path.join(ROOT, "vectors", "jcs-bytes-v2.json")
+with open(V2_PATH, encoding="utf-8") as fh:
+    V2 = json.load(fh)
+SHA_V2 = "8e3fb22db49a17325059eed06bb5306800b1a32e8966ed52ab9103d17106fee6"
+SHA_V3 = "08f32df4d72db84a9fd866f1b8a2ec1f48a0fed343ae77eb2b8134dc9e951b82"
+N11_BYTES = b'{"n":9007199254740992}'                   # what a reader of doubles gives on N07
 
 
 def first(doc, cid):
@@ -45,10 +51,40 @@ class File(unittest.TestCase):
         self.assertEqual(hashlib.sha256(raw).hexdigest(), "6252f3dc67491822382a72a4cb5e072fddbe4ee93b38026667a6796c9bdf0dae")
         old = json.loads(raw)
         self.assertEqual(verify.check_file(old), [])
-        self.assertEqual(DOC["cases"][:31], old["cases"])
-        self.assertEqual([c["id"] for c in DOC["cases"][31:]], ["N10", "N11", "N12", "N13"])
-        with open(verify.DEFAULT, "rb") as fh:            # v2 is frozen the same way: titles and reasons included
-            self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), "8e3fb22db49a17325059eed06bb5306800b1a32e8966ed52ab9103d17106fee6")
+        self.assertEqual([c["id"] for c in V2["cases"][31:]], ["N10", "N11", "N12", "N13"])
+        for path, sha in ((V2_PATH, SHA_V2), (verify.DEFAULT, SHA_V3)):   # v2 and v3 are frozen the same way
+            with open(path, "rb") as fh:
+                self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), sha)
+        self.assertEqual(verify.check_file(V2), [])
+        self.assertEqual(V2["cases"][:31], old["cases"])
+
+    def test_v3_is_v2_with_the_outcomes_that_rfc_8785_also_allows(self):
+        # the same 35 cases, in format 2; nothing else differs but one sentence in about and also_allowed on two columns
+        self.assertEqual((V2["format"], DOC["format"]), (verify.FORMAT_1, verify.FORMAT_2))
+        self.assertTrue(DOC["about"].startswith(V2["about"] + " A column may carry 'also_allowed'"))
+        self.assertEqual(DOC["generated_with"], V2["generated_with"])
+        also = {}
+        stripped = copy.deepcopy(DOC["cases"])
+        for c in stripped:
+            for k in ("rfc8785", "capsule"):
+                if "also_allowed" in c[k]:
+                    also[c["id"], k] = c[k].pop("also_allowed")
+        self.assertEqual(stripped, V2["cases"])
+        self.assertEqual(sorted(also), [("N05", "rfc8785"), ("N07", "rfc8785")])
+        self.assertIsNone(also["N05", "rfc8785"]["digest"])                                  # a refusal: erratum 7920
+        self.assertIn("Erratum 7920", also["N05", "rfc8785"]["why"])
+        self.assertEqual(first(DOC, "N05")["rfc8785"]["digest"], hashlib.sha256(b'{"n":0}').hexdigest())
+        self.assertEqual(json.loads(base64.b64decode(first(DOC, "N07")["stored_b64"])), {"n": 2**53 + 1})
+        self.assertEqual(float(2**53 + 1), 2.0**53)                                          # the nearest double is 2^53
+        self.assertEqual(also["N07", "rfc8785"]["digest"], hashlib.sha256(N11_BYTES).hexdigest())
+        self.assertEqual(base64.b64decode(first(DOC, "N11")["stored_b64"]), N11_BYTES)
+        self.assertIsNone(first(DOC, "N07")["rfc8785"]["digest"])
+        # format 1 does not know also_allowed: the two columns fail, and nothing else; format 2 reads a file without it
+        self.assertEqual(len(verify.check_file(dict(DOC, format=verify.FORMAT_1))), 2)
+        self.assertEqual(verify.check_file(dict(V2, format=verify.FORMAT_2)), [])
+        d = copy.deepcopy(V2)
+        first(d, "N07")["rfc8785"]["also_allowed"] = dict(also["N07", "rfc8785"])
+        self.assertEqual(len(verify.check_file(d)), 1)
 
     def test_the_bound_of_the_safe_range(self):
         # 2^53 is exact as a double (RFC 8785 serializes it); agent-action-capsule 0.19.0 refuses outside +/-(2^53-1)
@@ -82,7 +118,7 @@ class File(unittest.TestCase):
             "json label": lambda d: first(d, "T03").update(json="not one JSON value: ValueError"),
             "repeated id": lambda d: first(d, "C02").update(id="C01"),
             "base64 not canonical": lambda d: first(d, "T02").update(stored_b64="===="),
-            "format": lambda d: d.update(format="jcs-bytes-vectors/2"),
+            "format": lambda d: d.update(format="jcs-bytes-vectors/3"),
             "about not a text": lambda d: d.update(about=5),
             "about empty": lambda d: d.update(about=""),
             "generated_with unknown member": lambda d: d["generated_with"].update(extra="x"),
@@ -160,8 +196,8 @@ class File(unittest.TestCase):
         d = copy.deepcopy(DOC)
         first(d, "T01")["rfc8785"] = {"digest": "0" * 64, "equals_output_hash": False}
         only(d, "a digest for bytes that are not one JSON value")
-        d = copy.deepcopy(DOC)
-        d["format"] = "jcs-bytes-vectors/2"
+        d = copy.deepcopy(V2)                                              # no also_allowed, which an unknown format does not know
+        d["format"] = "jcs-bytes-vectors/3"
         only(d, "format")
         d = copy.deepcopy(DOC)
         first(d, "T03")["json"] = "not one JSON value: ValueError"
@@ -253,7 +289,8 @@ class Implementations(unittest.TestCase):
         def never(_v):
             raise ValueError("no")
         self.assertEqual(len(verify.check_impl(DOC, never, "capsule")), 23)
-        self.assertEqual(len(verify.check_impl(DOC, never, "rfc8785")), 29)
+        self.assertEqual(len(verify.check_impl(V2, never, "rfc8785")), 29)
+        self.assertEqual(len(verify.check_impl(DOC, never, "rfc8785")), 28)   # v3: on N05 a refusal is also allowed
 
         def never_another_way(_v):                    # any subclass of Exception is a refusal
             raise KeyError("no")
@@ -293,12 +330,191 @@ class Implementations(unittest.TestCase):
         bad = verify.check_impl(DOC, wrong, "rfc8785")
         by_id = {b.split(":")[0]: b for b in bad}
         self.assertNotIn("N01", by_id)
-        self.assertEqual(by_id["N07"], "N07: gave %s, expected a refusal (ValueError)" % hashlib.sha256(b"x").hexdigest())
+        self.assertEqual(by_id["N07"], "N07: gave %s, expected a refusal (ValueError) or %s"
+                         % (hashlib.sha256(b"x").hexdigest(), hashlib.sha256(N11_BYTES).hexdigest()))
+        self.assertEqual({b.split(":")[0]: b for b in verify.check_impl(V2, wrong, "rfc8785")}["N07"],
+                         "N07: gave %s, expected a refusal (ValueError)" % hashlib.sha256(b"x").hexdigest())
         self.assertEqual(by_id["N09"], "N09: refused (ValueError), expected digest %s" % first(DOC, "N09")["output_hash"])
         self.assertEqual(by_id["N04"], "N04: gave %s, expected %s" % (hashlib.sha256(b"y").hexdigest(),
                                                                     first(DOC, "N04")["rfc8785"]["digest"]))
         # 32 cases hold one JSON value; right on N01, N02 and N03 (100, 100.0 and 1e2 are equal values in Python)
         self.assertEqual(len(bad), 29)
+
+
+def table(doc, profile, on=None):
+    """An implementation made of the file itself: for each value, the bytes whose SHA-256 is the digest of the column
+    (the bytes are those of the cases stored in canonical form, plus two literals), a refusal where it is null.
+    on = {id: bytes or an exception} replaces the outcome of single cases."""
+    pool = {hashlib.sha256(b).hexdigest(): b for b in
+            [base64.b64decode(c["stored_b64"]) for c in doc["cases"]] + [b'{"n":0}', b'{"s":"a/b"}']}
+    out = {}
+    for c in doc["cases"]:
+        value, why = verify.parse_value(base64.b64decode(c["stored_b64"]))
+        if why is None:
+            d = c[profile]["digest"]
+            out[repr(value)] = (on or {}).get(c["id"], pool[d] if d else ValueError("no"))
+
+    def fn(value):
+        r = out[repr(value)]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return fn
+
+
+class AlsoAllowed(unittest.TestCase):
+    def ids(self, doc, fn, profile="rfc8785"):
+        return [b.split(":")[0] for b in verify.check_impl(doc, fn, profile)]
+
+    def test_the_table_is_an_implementation_that_passes(self):
+        for doc in (V2, DOC):
+            for profile in ("rfc8785", "capsule"):
+                self.assertEqual(self.ids(doc, table(doc, profile), profile), [])
+        self.assertEqual(self.ids(DOC, table(DOC, "rfc8785"), "capsule"), ["N02", "N03", "N04", "N06", "N11", "N13"])
+
+    def test_an_implementation_that_reads_doubles_passes_on_v3_and_failed_on_v2(self):
+        doubles = {"N07": N11_BYTES}
+        self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", doubles)), [])
+        self.assertEqual(self.ids(V2, table(V2, "rfc8785", doubles)), ["N07"])
+        self.assertEqual(verify.check_impl(V2, table(V2, "rfc8785", doubles), "rfc8785"),
+                         ["N07: gave %s, expected a refusal (ValueError)" % hashlib.sha256(N11_BYTES).hexdigest()])
+
+    def test_a_refusal_of_minus_zero_passes_on_v3_and_failed_on_v2(self):
+        # -0, 0 and the 0 of other cases are one value in Python: here only N05 holds it
+        strict = {"N05": ValueError("-0")}
+        self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", strict)), [])
+        self.assertEqual(verify.check_impl(V2, table(V2, "rfc8785", strict), "rfc8785"),
+                         ["N05: refused (ValueError), expected digest %s" % first(V2, "N05")["rfc8785"]["digest"]])
+        both = {"N05": ValueError("-0"), "N07": N11_BYTES}
+        self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", both)), [])
+
+    def test_no_third_outcome(self):
+        other = hashlib.sha256(b"x").hexdigest()
+        n05, n07 = first(DOC, "N05")["rfc8785"]["digest"], hashlib.sha256(N11_BYTES).hexdigest()
+        self.assertEqual(verify.check_impl(DOC, table(DOC, "rfc8785", {"N05": b"x", "N07": b"x"}), "rfc8785"),
+                         ["N05: gave %s, expected %s or a refusal" % (other, n05),
+                          "N07: gave %s, expected a refusal (ValueError) or %s" % (other, n07)])
+        # where the column has no also_allowed there is one outcome: the rounding of N07 is not a pass for another case
+        for cid in ("N08", "U09"):
+            self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", {cid: N11_BYTES})), [cid])
+        for cid in ("N11", "N13", "T03"):
+            self.assertEqual(self.ids(DOC, table(DOC, "rfc8785", {cid: ValueError("no")})), [cid])
+        # the Capsule column has none: its profile refuses N07 and does not round it
+        self.assertEqual(self.ids(DOC, table(DOC, "capsule", {"N07": N11_BYTES}), "capsule"), ["N07"])
+        self.assertEqual(self.ids(DOC, table(DOC, "capsule", {"N05": ValueError("-0")}), "capsule"), ["N05"])
+
+
+JUNK = (None, True, False, 0, 1, -1, 1.5, "", "x", "A" * 64, "0" * 63, "0" * 65, [], ["x"], {}, {"digest": None},
+        {"digest": None, "why": "x"}, "jcs-bytes-vectors/1", "one JSON value", "eA==")
+FREE_TEXT = {"about", "title", "refused", "why", "rfc8785 of generated_with", "capsule of generated_with",
+             "agreement of generated_with"}
+
+
+class Closed(unittest.TestCase):
+    """Format 2 is closed like format 1: generated damage at every level of v3, each one must be a failure."""
+
+    def nodes(self, doc):
+        """Every (container, key, name) of the file: members of the top, of generated_with, of each case, of each column
+        and of each also_allowed."""
+        out = [(doc, k, k) for k in doc] + [(doc["generated_with"], k, k + " of generated_with") for k in doc["generated_with"]]
+        for c in doc["cases"]:
+            out += [(c, k, k) for k in c]
+            for col in (c["rfc8785"], c["capsule"]):
+                out += [(col, k, k) for k in col]
+                if "also_allowed" in col:
+                    out += [(col["also_allowed"], k, k) for k in col["also_allowed"]]
+        return out
+
+    def test_a_value_of_another_type_or_shape_fails_at_every_member(self):
+        n = passed = 0
+        d = copy.deepcopy(DOC)
+        for box, key, name in self.nodes(d):
+            keep = box[key]
+            for junk in JUNK:
+                if junk == keep and type(junk) is type(keep):
+                    continue
+                box[key] = junk
+                bad = verify.check_file(d)
+                # a text member takes any text and an id any new text (7 of the 20 values, on 59 + 35 members); on N05
+                # another also_allowed of the right shape is one
+                fine = isinstance(junk, str) and junk != "" and (name in FREE_TEXT or name == "id") \
+                    or name == "also_allowed" and junk == {"digest": None, "why": "x"} and box["digest"] is not None
+                self.assertEqual(bad == [], fine, (name, junk, bad[:1]))
+                n += 1
+                passed += fine
+            box[key] = keep
+        self.assertEqual(verify.check_file(d), [])                        # every member was put back
+        self.assertEqual((len(self.nodes(d)), n, passed), (416, 8198, 659))
+
+    def test_a_member_removed_fails_at_every_level(self):
+        d = copy.deepcopy(DOC)
+        n = 0
+        for box, key, name in self.nodes(d):
+            keep = box.pop(key)
+            fine = name == "also_allowed"                                 # the one optional member: without it, v2's column
+            self.assertEqual(verify.check_file(d) == [], fine, name)
+            box[key] = keep
+            n += 1
+        self.assertEqual(n, 416)
+
+    def test_a_new_member_fails_at_every_level(self):
+        d = copy.deepcopy(DOC)
+        boxes = [d, d["generated_with"]]
+        for c in d["cases"]:
+            boxes += [c, c["rfc8785"], c["capsule"]] + [col["also_allowed"] for col in (c["rfc8785"], c["capsule"])
+                                                         if "also_allowed" in col]
+        self.assertEqual(len(boxes), 2 + 35 * 3 + 2)
+        n = 0
+        for box in boxes:
+            for name in ("x", "", "Digest", "digest ", "also_allowed2", "ALSO_ALLOWED", "why2", "\u00e9", "refused2", "id2"):
+                for value in (None, "x", 1, {}, {"digest": None, "why": "x"}):
+                    self.assertNotIn(name, box)
+                    box[name] = value
+                    self.assertNotEqual(verify.check_file(d), [], (name, value))
+                    del box[name]
+                    n += 1
+        self.assertEqual(n, 109 * 10 * 5)
+        self.assertEqual(verify.check_file(d), [])
+
+    def test_also_allowed_on_every_column(self):
+        # on each of the 70 columns: an outcome other than the column's passes if the bytes are one JSON value, the
+        # column's own outcome never, and no outcome where the bytes are not one JSON value
+        other = hashlib.sha256(b"x").hexdigest()
+        n = 0
+        for i, case in enumerate(DOC["cases"]):
+            for k in ("rfc8785", "capsule"):
+                for digest in (None, other, case[k]["digest"]):
+                    d = copy.deepcopy(DOC)
+                    d["cases"][i][k]["also_allowed"] = {"digest": digest, "why": "x"}
+                    fine = digest != case[k]["digest"] and case["json"] == "one JSON value"
+                    bad = verify.check_file(d)
+                    self.assertEqual(bad == [], fine, (case["id"], k, digest))
+                    if not fine:
+                        self.assertEqual(len(bad), 1)
+                        self.assertIn("%s.also_allowed: needs exactly why" % k, bad[0])
+                    d["format"] = verify.FORMAT_1                          # format 1 never takes it
+                    self.assertNotEqual(verify.check_file(d), [])
+                    n += 1
+        self.assertEqual(n, 35 * 2 * 3)
+
+    def test_a_member_name_twice_is_refused_at_every_level(self):
+        with open(verify.DEFAULT, encoding="utf-8") as fh:
+            lines = fh.read().split("\n")
+        n = 0
+        levels = set()
+        for i, line in enumerate(lines):
+            body = line.strip()
+            if not body.startswith('"') or body.endswith(("{", "[")):         # a member whose value is on its line
+                continue
+            twice = lines[:i] + [line.rstrip(",") + ","] + lines[i:]
+            with self.assertRaises(ValueError) as e:
+                verify.loads("\n".join(twice).encode())
+            self.assertIn("duplicate member name", str(e.exception))
+            levels.add(len(line) - len(line.lstrip()))
+            n += 1
+        self.assertEqual(verify.loads("\n".join(lines).encode()), DOC)
+        # by indentation: the top, generated_with, a case, a column, also_allowed
+        self.assertEqual((n, sorted(levels)), (342, [1, 2, 3, 4, 5]))
 
 
 class Cli(unittest.TestCase):
@@ -312,7 +528,7 @@ class Cli(unittest.TestCase):
         name = ("vectors/" + os.path.basename(verify.DEFAULT)).encode()
         out = b" ".join(self.run_cli("--help", COLUMNS="400").stdout.split())
         self.assertEqual(out.count(name), 2, out)                         # the description and --file
-        self.assertEqual(name, b"vectors/jcs-bytes-v2.json")
+        self.assertEqual(name, b"vectors/jcs-bytes-v3.json")
 
     def test_exit_codes(self):
         self.assertEqual(self.run_cli().returncode, 0)
@@ -400,11 +616,13 @@ class Cli(unittest.TestCase):
                 r = self.run_cli("--jcs", spec, "--profile", "rfc8785", PYTHONPATH=d)
                 self.assertEqual(r.returncode, 2, spec)
                 self.assertTrue(r.stdout.startswith(("cannot load %s: %s" % (spec, why)).encode()), r.stdout)
-            for spec, failures in (("jbv_impls:leave", 32), ("jbv_impls:text", 32), ("jbv_impls:never", 29)):
-                r = self.run_cli("--jcs", spec, "--profile", "rfc8785", PYTHONPATH=d)
+            for spec, failures, file in (("jbv_impls:leave", 32, "v3"), ("jbv_impls:text", 32, "v3"),
+                                         ("jbv_impls:never", 28, "v3"), ("jbv_impls:never", 29, "v2")):
+                more = [] if file == "v3" else ["--file", V2_PATH]                    # v3 is the default file
+                r = self.run_cli("--jcs", spec, "--profile", "rfc8785", *more, PYTHONPATH=d)
                 self.assertEqual(r.returncode, 1, spec)
-                self.assertTrue(r.stdout.endswith(("jcs-bytes-v2.json: 35 cases, %d failures (%s, profile rfc8785)\n"
-                                                   % (failures, spec)).encode().replace(b"\n", os.linesep.encode())), r.stdout)
+                self.assertTrue(r.stdout.endswith(("jcs-bytes-%s.json: 35 cases, %d failures (%s, profile rfc8785)\n"
+                                                   % (file, failures, spec)).encode().replace(b"\n", os.linesep.encode())), r.stdout)
             # a file that fails its own checks: the function is not run, and the last line says so
             p = os.path.join(d, "v.json")
             doc = copy.deepcopy(DOC)
