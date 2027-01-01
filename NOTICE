@@ -18,6 +18,10 @@ This product includes values taken from other works:
   https://www.rfc-editor.org/rfc/rfc7493). Copyright (c) 2020 and 2015 IETF Trust and the persons identified as the
   document authors. No RFC text is included beyond these quotations.
 
+nucleo_arguments.py is nucleo/arguments.py of omega-nucleo-comune v0.11.2, unmodified
+(https://github.com/robertolocatelli81-dev/omega-nucleo-comune, commit 4362d25f81b3e345cb03b87065a21686877303db,
+Apache License 2.0, same author).
+
 The expected digests were computed with cryptovalid-opencore 0.30.0 (cryptovalid_acta.jcs, AGPL-3.0) and
 agent-action-capsule 0.19.0 (agent_action_capsule.canonical.jcs, BSD-3-Clause AND Apache-2.0). No code of either
 is included here.

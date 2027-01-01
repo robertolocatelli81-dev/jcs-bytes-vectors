@@ -12,7 +12,8 @@
 
 Exit 0 = all checks hold, 1 = a check failed (each failure is printed), 2 = usage, a file that cannot be read (absent,
 not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate member name, nesting deeper than 128 levels, an
-integer of more than 4300 digits) or a function that cannot be loaded.
+integer of more than 4300 digits) or a function that cannot be loaded. An argument with the form of a private key is a
+usage error too: nothing is read and it is not repeated (nucleo_arguments.py, beside this file, holds the rule).
 The file is closed: a member this script does not know, or one of the wrong type, is a failure, at every level.
 Formats: jcs-bytes-vectors/1 (v1, v2) and jcs-bytes-vectors/2 (v3), which adds also_allowed to a column (README)."""
 import argparse
@@ -24,8 +25,31 @@ import json
 import os
 import re
 import sys
+import types
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.realpath(__file__))      # realpath: verify.py may be run by a link to it
+RULE_FILE = os.path.join(HERE, "nucleo_arguments.py")
+RULE_SHA256 = "e012fbdc06c56f5c3b3ded8453bed76805bee1bcab2d1a19fcba2d953b020980"   # omega-nucleo-comune v0.11.2, nucleo/arguments.py
+
+
+def key_parser():
+    """KeyParser of nucleo_arguments.py, by its path (also with python -I) and only if it is the file of the release: in a
+    folder where others can write, a file with that name is not run. None: absent, or another file."""
+    try:
+        if not os.path.isfile(RULE_FILE):             # a FIFO would block the read
+            return None
+        with open(RULE_FILE, "rb") as fh:
+            source = fh.read().replace(b"\r\n", b"\n")
+    except OSError:
+        return None
+    if hashlib.sha256(source).hexdigest() != RULE_SHA256:
+        return None
+    module = types.ModuleType("nucleo_arguments")
+    exec(compile(source, RULE_FILE, "exec"), module.__dict__)   # noqa: S102 - the bytes just compared
+    return module.KeyParser
+
+
+KeyParser = key_parser()
 DEFAULT = os.path.join(HERE, "vectors", "jcs-bytes-v3.json")    # v1 and v2 stay as published
 MAX_BYTES = 16 * 1024 * 1024
 FORMAT_1, FORMAT_2 = "jcs-bytes-vectors/1", "jcs-bytes-vectors/2"
@@ -39,6 +63,8 @@ HEX64 = re.compile(r"[0-9a-f]{64}")
 MAX_DEPTH = 128                                       # draft-mih-scitt-agent-action-capsule-06 and -07, section 2
 MAX_INT_DIGITS = 4300                                 # Python's default int_max_str_digits, fixed here for every version
 TOKEN = re.compile(r'\\.|["\[\]{}]')                # an escape pair, a quote or a bracket: one pass, no backtracking
+# json without its C module, up to Python 3.11, reads "\u+041" as "A" and a digit of any script as a digit (RFC 8259: 4HEXDIG, 0-9)
+ESCAPE_NOT_HEX = re.compile(r"(?<!\\)(?:\\\\)*\\u(?![0-9A-Fa-f]{4})")
 
 
 def no_duplicates(pairs):
@@ -54,7 +80,15 @@ def no_constant(name):
     raise ValueError("%s is not JSON (RFC 8259)" % name)
 
 
+def ascii_float(s):
+    if not s.isascii():
+        raise ValueError("a digit that is not 0-9")
+    return float(s)
+
+
 def no_long_int(s):
+    if not s.isascii():
+        raise ValueError("a digit that is not 0-9")
     if len(s.lstrip("-")) > MAX_INT_DIGITS:
         raise ValueError("an integer of more than %d digits" % MAX_INT_DIGITS)
     return int(s)
@@ -89,9 +123,12 @@ def loads(raw):
     if depth(t) > MAX_DEPTH:
         raise ValueError("nested deeper than %d levels" % MAX_DEPTH)
     try:
-        return json.loads(t, object_pairs_hook=no_duplicates, parse_constant=no_constant, parse_int=no_long_int)
+        v = json.loads(t, object_pairs_hook=no_duplicates, parse_constant=no_constant, parse_float=ascii_float, parse_int=no_long_int)
     except RecursionError:                            # only with a recursion limit set below what MAX_DEPTH needs
         raise ValueError("nested too deeply for this interpreter's recursion limit") from None
+    if ESCAPE_NOT_HEX.search(t):
+        raise ValueError("an escape \\u without four hexadecimal digits")
+    return v
 
 
 def parse_value(raw):
@@ -218,7 +255,9 @@ class Once(argparse.Action):
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):            # a name outside the code page must not end in a traceback
         sys.stdout.reconfigure(errors="backslashreplace")
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
+    if KeyParser is None:
+        print("warning: nucleo_arguments.py is not beside verify.py, or is not the file of this release: a private key given as an argument by mistake would be repeated", file=sys.stderr)
+    ap = (KeyParser or argparse.ArgumentParser)(description=__doc__.splitlines()[0], allow_abbrev=False)
     ap.add_argument("--file", action=Once, help="default: vectors/jcs-bytes-v3.json next to this script")
     ap.add_argument("--jcs", action=Once, help="MODULE:FUNCTION taking a JSON value, returning bytes")
     ap.add_argument("--profile", action=Once, choices=("rfc8785", "capsule"))

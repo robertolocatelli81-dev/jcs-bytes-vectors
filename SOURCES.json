@@ -37,11 +37,18 @@
       "why": "RFC 7493 not obsoleted and not updated on 2026-12-24 (README)"
     },
     {
+      "id": "omega-nucleo-comune",
+      "kind": "github-release",
+      "ref": "robertolocatelli81-dev/omega-nucleo-comune",
+      "pinned": "v0.11.2",
+      "why": "nucleo_arguments.py is its nucleo/arguments.py (NOTICE; ci.yml compares the two)"
+    },
+    {
       "id": "omega-nucleo-fonti",
       "kind": "github-commit",
       "ref": "robertolocatelli81-dev/omega-nucleo-comune@main:fonti.py",
-      "pinned": "7f2abea28a98e2c5972e202340a13456ccaf144d",
-      "why": "this check itself (.github/workflows/sources-drift.yml checks out fonti.py at this commit)"
+      "pinned": "54c9b0f1bf1ed5dd932e18fae29867f317f7cdbc",
+      "why": "this check itself (.github/workflows/sources-drift.yml checks out the tag v0.11.2, where fonti.py is the same)"
     }
   ]
 }

@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 (2027-01-01)
+
+Security: a private key given to `verify.py` by mistake as an argument, in the place of a file's name or of a value, was repeated in the
+error, so on the screen and in the log of a CI. Now it is a usage error, exit 2 as before, nothing is read and the key is not repeated.
+0.1.0 and 0.2.0 have the defect. The form of a key: a PEM, 43 or more hexadecimal or base64 digits, a list of 31 or more bytes, a secret seed
+of Stellar; what is not recognised is in the README. A name
+with that form that is not there is refused too; for a file write `./` before it. The rule is in the new file `nucleo_arguments.py`, a copy of
+omega-nucleo-comune v0.11.2: keep it beside `verify.py`, which copied alone works as before and says on standard error that it does not
+look for keys. `verify.py` loads it by its path and only if its sha256 is the one of that release: another file with that name, in a folder where
+others can write, is not run.
+
+Fixed: on a Python without the C module of `json`, up to 3.11, `verify.py` read `"\u+041"` as `"A"` and a digit of any script as a digit. Both are
+not JSON (RFC 8259), and now not for `verify.py` on any Python. No case of v1, v2 or v3 changes.
 
 Corrected: on two cases v2 has one outcome where RFC 8785 does not exclude a second one, so an implementation that
 takes the other one is reported as a failure.
@@ -23,11 +35,12 @@ outcome each in the RFC 8785 column, with the passage in the README.
 Measured on 2026-12-24: gowebpki/jcs 1.0.2 (Go) agrees with the RFC 8785 column on 34 of 35 cases of v2 (all but N07)
 and on 35 of 35 of v3.
 
-tests/test_verify.py: 33 tests (0.2.0: 22). The new ones generate damage at every level of v3 (a value of another
+tests/test_verify.py: 41 tests (0.2.0: 22). Most of the new ones generate damage at every level of v3 (a value of another
 type at each of its 419 members, each member removed, new members, a member name twice, `also_allowed` on each of the
 70 columns) and each must be a failure.
 
-CI: the macOS jobs are a job of their own, at most 5 at a time; Linux and Windows on ARM64, macOS 15 and macOS on Intel
+CI: the macOS jobs are a job of their own, at most 5 at a time, with the oldest and the newest Python (the author runs 3.9 to 3.14 on a Mac
+before a release); Linux and Windows on ARM64, macOS 15 and macOS on Intel
 added; ruff. Dependabot, and SOURCES.json with a weekly check of the pinned sources, among them the errata pages of
 RFC 8785 and RFC 7493 and the revision of the Capsule draft (-07 since 2026-12-19; its section 2 has the same JCS
 rules as -06).

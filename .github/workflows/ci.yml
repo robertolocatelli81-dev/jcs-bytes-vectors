@@ -37,7 +37,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   test-macos:
-    # the steps of `test` on macOS, 10 jobs: at most 5 at a time, the macOS jobs that GitHub runs together for an account
+    # the steps of `test` on macOS, the oldest and the newest Python (the author runs 3.9 to 3.14 on a Mac before a release): at most 5 at a time, the macOS jobs that GitHub runs together for an account
     name: verify and tests (python ${{ matrix.python }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -46,7 +46,7 @@ jobs:
       max-parallel: 5
       matrix:
         os: [macos-latest]
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python: ["3.9", "3.14"]
         include:   # the older macOS and macOS on Intel: the oldest Python published there and the newest
           - {os: macos-15, python: "3.9"}
           - {os: macos-15, python: "3.14"}
@@ -67,6 +67,14 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install --disable-pip-version-check --require-hashes --no-deps -r .github/lint-requirements.txt
       - run: ruff check --no-cache --select F,E9 .
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: robertolocatelli81-dev/omega-nucleo-comune
+          ref: 4362d25f81b3e345cb03b87065a21686877303db # v0.11.2
+          path: .nucleo
+          persist-credentials: false
+      - name: nucleo_arguments.py is the published file of omega-nucleo-comune
+        run: cmp .nucleo/nucleo/arguments.py nucleo_arguments.py
 
   gitleaks:
     name: gitleaks (pinned release)

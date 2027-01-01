@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,7 @@ V2_PATH = os.path.join(ROOT, "vectors", "jcs-bytes-v2.json")
 with open(V2_PATH, encoding="utf-8") as fh:
     V2 = json.load(fh)
 SHA_V2 = "8e3fb22db49a17325059eed06bb5306800b1a32e8966ed52ab9103d17106fee6"
-SHA_V3 = "48b97b4b5601f207760101f2b0706a9b356c935c671e516c0ae4bbd43c032597"
+SHA_V3 = "311b3ea739dc2026ec5996a3cfb861342e45796ec5e05ad3fe5c56d133e95133"
 N11_BYTES = b'{"n":9007199254740992}'                   # what a reader of doubles gives on N07
 
 
@@ -616,6 +617,90 @@ class Cli(unittest.TestCase):
                      ["--jcs", "a:b", "--profile", "capsule", "--profile", "capsule"]):
             r = self.run_cli(*args)
             self.assertEqual((r.returncode, r.stdout), (2, b""), args)
+
+    def test_a_private_key_as_an_argument_is_not_repeated(self):
+        """0.2.1: in every place, exit 2 with the usage error alone. The keys are made here"""
+        raw = os.urandom(64)
+        b64 = base64.b64encode(b"\x00\xff" + raw[:30]).decode()          # letters of both cases, always
+        pem = "-----BEGIN " + "PRIVATE KEY-----\n" + b64 + "\n-----END " + "PRIVATE KEY-----\n"
+        keys = {"hex": [raw[:32].hex()], "b64": [b64], "pem": [pem], "words": pem.split(), "list": [json.dumps(list(raw))]}
+        for name, key in keys.items():
+            secret = "".join("".join(key).split()).replace("-----BEGINPRIVATEKEY-----", "")[:40]
+            one, rest = key[0], key[1:]
+            for args in (key, ["--file", *key], ["--file=" + one, *rest], ["--jcs", *key, "--profile", "rfc8785"],
+                         ["--jcs", "json:" + one, *rest, "--profile", "rfc8785"], ["--profile", *key], ["--profile=" + one, *rest],
+                         ["--" + one, *rest], ["--zz=" + one, *rest], ["--file", "a", "--file", *key]):
+                r = self.run_cli(*args)
+                out = "".join((r.stdout + r.stderr).decode().split())
+                self.assertEqual((r.returncode, r.stdout), (2, b""), name)
+                self.assertIn("theformofaprivatekey", out)
+                self.assertFalse([i for i in range(21) if secret[i:i + 20] in out], name)
+
+    def test_the_rule_is_found_also_by_python_isolated(self):
+        p = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "verify.py"), "--file", "0f" * 32], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual((p.returncode, b"form of a private key" in p.stderr, b"0f0f" in p.stderr + p.stdout), (2, True, False), p.stderr)
+
+    def test_what_is_not_a_key_is_named_as_before(self):
+        r = self.run_cli("--file", "absent.json")
+        self.assertEqual((r.returncode, r.stdout.startswith(b"cannot read absent.json: "), r.stderr), (2, True, b""))
+        long = "./" + "aB" * 22                                           # the form of a key, with ./ before it: a name
+        self.assertTrue(self.run_cli("--file", long).stdout.startswith(("cannot read %s: " % long).encode()))
+
+    def test_verify_copied_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(os.path.join(ROOT, "verify.py"), d)
+            p = subprocess.run([sys.executable, os.path.join(d, "verify.py"), "--file", verify.DEFAULT], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual((p.returncode, p.stderr.count(b"nucleo_arguments.py is not beside verify.py")), (0, 1), p.stderr)
+
+    def test_another_file_in_the_place_of_the_rule_is_not_run(self):
+        """absent for verify.py, so the warning and the check of the vectors: no code of others, no exit 1 that is not of the vectors"""
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(os.path.join(ROOT, "verify.py"), d)
+            for body in ("print('not ours')\nKeyParser = None\n", "", "def ("):
+                with open(os.path.join(d, "nucleo_arguments.py"), "w") as fh:
+                    fh.write(body)
+                p = subprocess.run([sys.executable, "-I", os.path.join(d, "verify.py"), "--file", verify.DEFAULT], stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, timeout=120)
+                self.assertEqual((p.returncode, b"not ours" in p.stdout, p.stderr.count(b"or is not the file of this release")), (0, False, 1), body)
+            os.remove(os.path.join(d, "nucleo_arguments.py"))
+            if hasattr(os, "mkfifo"):                                     # not read: it would wait for ever
+                os.mkfifo(os.path.join(d, "nucleo_arguments.py"))
+                p = subprocess.run([sys.executable, os.path.join(d, "verify.py"), "--file", verify.DEFAULT], stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, timeout=120)
+                self.assertEqual((p.returncode, b"warning" in p.stderr), (0, True))
+                os.remove(os.path.join(d, "nucleo_arguments.py"))
+            with open(os.path.join(ROOT, "nucleo_arguments.py"), "rb") as fh, open(os.path.join(d, "nucleo_arguments.py"), "wb") as out:
+                out.write(fh.read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))   # as git writes it on Windows: the same rule
+            p = subprocess.run([sys.executable, os.path.join(d, "verify.py"), "--file", "0f" * 32], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=120)
+            self.assertEqual((p.returncode, b"0f0f" in p.stdout + p.stderr), (2, False))
+
+    def test_run_by_a_link(self):
+        with tempfile.TemporaryDirectory() as d:
+            link = os.path.join(d, "check.py")
+            try:
+                os.symlink(os.path.join(ROOT, "verify.py"), link)
+            except (OSError, NotImplementedError) as e:
+                self.skipTest("no symbolic link here: %s" % type(e).__name__)
+            for args, rc in (([], 0), (["--file", "0f" * 32], 2)):
+                p = subprocess.run([sys.executable, link, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+                self.assertEqual((p.returncode, b"0f0f" in p.stdout + p.stderr, b"warning" in p.stderr), (rc, False, False), p.stderr)
+
+    def test_the_rule_on_keys_is_the_file_of_the_tag(self):
+        with open(os.path.join(ROOT, "nucleo_arguments.py"), "rb") as fh:   # omega-nucleo-comune v0.11.2, nucleo/arguments.py
+            self.assertEqual(hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest(), verify.RULE_SHA256)
+
+    def test_the_answer_without_the_c_module_of_json(self):
+        """json written in Python (PyPy, some builds), up to 3.11, took "\\u+041" for "A" and a digit of any script for a digit"""
+        code = ("import sys\nif sys.argv[2] == 'no': sys.modules['_json'] = None\nsys.path.insert(0, sys.argv[1])\nimport verify\n"
+                "for t in sys.argv[3:]:\n    print(verify.parse_value(t.encode('ascii').decode('unicode_escape').encode())[1] is None)\n")
+        good = [r'"\\u0041"', r'"\\\\u+041"', "[10, 1.25, -3e2]"]
+        bad = [r'"\\u+041"', r'"\\u 041"', r'"\\u0_41"', r'"\\\\\\u+041"', r"1\u0662", r"1.\u0662", r"1e\u0662"]
+        for c in ("yes", "no"):
+            p = subprocess.run([sys.executable, "-c", code, ROOT, c, *good, *bad], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+            self.assertEqual(p.stdout.split(), [b"True"] * len(good) + [b"False"] * len(bad), (c, p.stderr))
 
     def test_functions_that_cannot_be_loaded_and_functions_that_leave(self):
         with tempfile.TemporaryDirectory() as d:

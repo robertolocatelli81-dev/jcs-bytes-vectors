@@ -21,11 +21,17 @@ python3 verify.py --jcs your_module:your_jcs --profile capsule        # ... or a
 ```
 
 Python 3.9 or later, standard library only. Exit 0 = every check holds, 1 = a check failed (each failure is printed),
-2 = usage error, a file that cannot be read (absent, not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate
+2 = usage error (also an argument with the form of a private key: nothing is read and it is not repeated), a file that cannot be read (absent, not a regular file, over 16 MiB, not UTF-8, not JSON, a duplicate
 member name) or a function that cannot be loaded. `--jcs` takes a function from one JSON value to bytes; an exception
 (a subclass of `Exception`) counts as a refusal. A case passes when the outcome is the column's (its digest, or a
 refusal where the digest is null) or, where the column has one, its `also_allowed` outcome. A result that is not
 bytes, or a function that exits (`sys.exit`), is a failure on every case.
+
+`nucleo_arguments.py` holds the rule on keys: keep it beside `verify.py`. A name of 43 or more letters, digits, `_`, `/` or `-` in a
+row with letters of both cases has the form of a key too: for a file write `./` before it; for a module of `--jcs`, which cannot have `./`, import it
+from a module with a shorter name. Not recognised, and repeated as before: a secret shorter than 43 characters; a key with an extension (`KEY.json`); a key
+that is the whole name of a file in a folder that is there; a hexadecimal key after a `/`; a seed of Stellar after a `/` or a `-`. The shell and its history have seen
+the key all the same: replace it.
 
 ## What is in `vectors/jcs-bytes-v3.json`
 
@@ -60,7 +66,7 @@ N06, on v2 and v3 on those and N11 and N13.
 |---|---|---|---|---|
 | `vectors/jcs-bytes-v1.json` | `jcs-bytes-vectors/1` | 0.1.0 | 31 | `6252f3dc…0dae` |
 | `vectors/jcs-bytes-v2.json` | `jcs-bytes-vectors/1` | 0.2.0 | 35 | `8e3fb22d…fee6` |
-| `vectors/jcs-bytes-v3.json` | `jcs-bytes-vectors/2` | 0.2.1 | 35 | `48b97b4b…2597` |
+| `vectors/jcs-bytes-v3.json` | `jcs-bytes-vectors/2` | 0.2.1 | 35 | `311b3ea7…5133` |
 
 A published file is never rewritten: v1 and v2 are kept byte for byte, and whoever pinned one by its sha256 keeps the
 same answers. v2 is the 31 cases of v1 in the same order followed by N10-N13. v3 is the 35 cases of v2 with the same
@@ -94,7 +100,7 @@ RFC 7493 (Proposed Standard, March 2015, not obsoleted, not updated; two errata,
 | Cases | Outcomes of the RFC 8785 column | Passage |
 |---|---|---|
 | N05 `-0` | the digest of `{"n":0}`; **also a refusal** | Appendix B serializes "Minus zero" as `0`. Erratum 7920 (Verified 2024-05-15) adds to section 5 that a JSON parser following the specification "SHOULD generate an error condition" when it encounters -0. |
-| N07 2^53+1 | a refusal; **also the digest of `{"n":9007199254740992}`**, the bytes of N11 | Section 3.1 requires of the data that numbers be "expressible as IEEE 754 [IEEE754] double-precision values" and does not say what an implementation does with one that is not. Section 3.2.2 parses `333333333.33333329`, serializes `333333333.3333333` and says that "numbers are subject to rounding as well". The RFC has two notes that require an implementation to terminate with an error: lone surrogates (3.2.2.2) and NaN and Infinity (3.2.2.3). Section 5 is about the application and not about the canonicalization: in a signature scheme it MUST "Parse the JSON data and verify that it adheres to I-JSON" before acting on received data, and abort if that fails. RFC 7493 section 2.2 has a recommendation on such a number, not a prohibition: I-JSON messages "SHOULD NOT include numbers that express greater magnitude or precision than an IEEE 754 double precision number provides". |
+| N07 2^53+1 | a refusal; **also the digest of `{"n":9007199254740992}`**, the bytes of N11 | Section 3.1 requires of the data that numbers be "expressible as IEEE 754 [IEEE754] double-precision values" and recommends to write longer integers as JSON strings; Appendix D, whose sample has `9223372036854775807`, says that "numbers that do not have a natural place in the current JSON ecosystem MUST be wrapped using the JSON string type". Both are rules on the data: neither says whether an implementation that receives such an integer as a number rounds it or refuses it. Section 3.2.2 parses `333333333.33333329`, serializes `333333333.3333333` and says that "numbers are subject to rounding as well". The RFC has two notes that require an implementation to terminate with an error: lone surrogates (3.2.2.2) and NaN and Infinity (3.2.2.3). Section 5 is about the application and not about the canonicalization: in a signature scheme it MUST "Parse the JSON data and verify that it adheres to I-JSON" before acting on received data, and abort if that fails. RFC 7493 section 2.2 has a recommendation on such a number, not a prohibition: I-JSON messages "SHOULD NOT include numbers that express greater magnitude or precision than an IEEE 754 double precision number provides". |
 | N08 `1e400` | a refusal | As a double it is Infinity, and section 3.2.2.3 says that NaN or Infinity "MUST cause a compliant JCS implementation to terminate with an appropriate error". No serialization of it is defined. |
 | U09 lone surrogate | a refusal | Section 3.2.2.2: lone surrogates "MUST cause a compliant JCS implementation to terminate with an appropriate error". |
 | N11, N13 (2^53, -2^53) | a digest | Both are exact as doubles and Appendix B gives their serialization. Its note (1) says that true integers SHOULD be within +/-9007199254740991 and that "how numbers are used in applications does not affect the JCS algorithm". An implementation that refuses them applies a rule of its own; the Capsule column pins that rule. |
@@ -119,6 +125,12 @@ N11. gowebpki/jcs 1.0.2, which parses the bytes itself, agrees with the RFC 8785
 (all but N07) and on the 35 of v3. On N05, gowebpki/jcs and the Appendix A code give `{"n":0}`: no implementation
 measured here refuses `-0`, so the refusal of N05 is in the file because of the erratum and not because of a
 measurement.
+
+Measured again on 2027-01-01 with the versions then current: cryptovalid-opencore 0.35.0 (RFC 8785 column) and agent-action-capsule
+0.30.0 (Capsule column) give the outcome of their column on every case. Two differences do not change a column. rfc8785 0.1.4 refuses N11 and N13 too
+when it receives the integers: its bound is 2^53-1, a rule of its own (the row of N11 and N13). The sample code of RFC 8785
+Appendix A does not refuse N08 (it gives `{"n":null}`) and U09 (it gives the escape `\ud800`): its first comment says that "error handling and UTF-8
+generation were not implemented", and the two notes of section 3.2.2 decide.
 
 The Capsule column has `also_allowed` on N05 and not on N07. On N05 the profile computes its digests "with plain JSON
 Canonicalization Scheme (JCS) [RFC8785]" (section 2 of the draft, -06 and -07) and has no rule of its own on -0, so

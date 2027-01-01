@@ -211,7 +211,7 @@
     "equals_output_hash": null,
     "also_allowed": {
      "digest": "66c87d9cb3014e05a11baa97df62282d89d425f22ee15816577c84534e2ef1bb",
-     "why": "RFC 8785 does not say what an implementation does with a JSON number that is not exactly an IEEE 754 double. Section 3.1 puts the requirement on the data; section 3.2.2 parses 333333333.33333329 and serializes 333333333.3333333; the two notes that require an error are about lone surrogates (3.2.2.2) and about NaN and Infinity (3.2.2.3). An implementation that reads numbers as doubles gives {\"n\":9007199254740992}, the bytes of N11. A refusal, the outcome of this column, is the safer of the two: after rounding, 9007199254740993 and 9007199254740992 have the same canonical bytes."
+     "why": "RFC 8785 does not say whether an implementation rounds or refuses an integer that no IEEE 754 double holds. Section 3.1 and Appendix D put the requirement on the data (such a number is to be written as a JSON string); section 3.2.2 parses 333333333.33333329 and serializes 333333333.3333333; the two notes that require an error are about lone surrogates (3.2.2.2) and about NaN and Infinity (3.2.2.3). An implementation that reads numbers as doubles gives {\"n\":9007199254740992}, the bytes of N11. A refusal, the outcome of this column, is the safer of the two: after rounding, 9007199254740993 and 9007199254740992 have the same canonical bytes."
     }
    },
    "capsule": {
